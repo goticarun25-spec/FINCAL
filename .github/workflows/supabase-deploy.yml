@@ -44,9 +44,19 @@ jobs:
         run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
       - name: Aplicar migraciones
         if: steps.check.outputs.configured == 'true'
-        run: supabase db push
+        run: supabase db push --remote
       - name: Desplegar Edge Functions
         if: steps.check.outputs.configured == 'true'
         run: |
           supabase functions deploy export-data --project-ref "$SUPABASE_PROJECT_ID"
           supabase functions deploy delete-account --project-ref "$SUPABASE_PROJECT_ID"
+      - name: Migraciones aplicadas en la nube
+        if: steps.check.outputs.configured == 'true'
+        run: supabase migration list --remote || supabase migration list --linked
+      - name: Verificar el proyecto desplegado
+        if: steps.check.outputs.configured == 'true'
+        env:
+          # Datos públicos: la app los lleva visibles. Las llaves secretas nunca van aquí.
+          SUPABASE_URL: https://qhqyxjnaonipiuqperfr.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_TRwPEmPcD2xHbr12YBm-eg_oVkIQVHD
+        run: bash scripts/verificar-nube.sh
