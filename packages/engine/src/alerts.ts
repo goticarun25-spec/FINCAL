@@ -158,7 +158,7 @@ export function computeAlerts(input: AlertsInput): AlertsResult {
     alerts.push({ kind: "primary-income-expected-today", severity: "info", date: today, causes: [] });
   }
 
-  // M1 (aprobado el 3 dic 2026): aviso anticipado. Si la próxima ocurrencia del ingreso principal
+  // E1 (hallazgo M1, aprobado el 3 dic 2026): aviso anticipado. Si la próxima ocurrencia del ingreso principal
   // no llegara, ¿qué día quedaría negativo el saldo? Se resta ese ingreso de SP desde su fecha y se
   // avisa el primer día con SP < 0. Es informativo: D y F no cambian.
   const primary = new Set(input.primaryIncomeRuleIds ?? []);

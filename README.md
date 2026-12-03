@@ -4,7 +4,7 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 
 ## Estado
 
-**Fase 2: motor financiero, completa.** Todavía no hay interfaz. La especificación aprobada es la versión 2.5 (Fase 1).
+**Fase 2: motor financiero, completa.** Todavía no hay interfaz. La especificación aprobada es la versión 2.6 (Fase 1).
 
 | Regla | Qué calcula | Estado |
 | --- | --- | --- |

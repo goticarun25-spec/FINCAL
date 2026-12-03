@@ -173,7 +173,7 @@ export function whenCould(
     const q = inputs.reserve.amount;
     const scope = { ledger: inputs.ledger, currency: prepared.currency, today, externalObligations: inputs.externalObligations };
     const window = projectedSeries(scope, offset + WINDOW_DAYS).slice(offset);
-    // La deuda sin fecha (P8) no tiene día: con tarjeta sin día de pago se exige además que quepa en el mínimo.
+      // E2 (aprobada): la deuda sin fecha (P8) no tiene día ni aparece en SP, así que se exige SP(d) − deuda sin fecha ≥ Q.
     const undated = inputs.undatedDebt;
     if (window.every((point) => point.value - undated >= q)) return { date, conditional };
   }
