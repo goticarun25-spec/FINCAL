@@ -20,3 +20,4 @@ FAILED=$("${PSQL[@]}" -d "$DB" -t -A -c "select count(*) from tests.results wher
 TOTAL=$("${PSQL[@]}" -d "$DB" -t -A -c "select count(*) from tests.results")
 echo "SQL: $((TOTAL - FAILED)) de $TOTAL comprobaciones aprobadas"
 [ "$FAILED" -eq 0 ]
+bash "$(dirname "$0")/concurrencia.sh"

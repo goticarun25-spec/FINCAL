@@ -27,7 +27,7 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 | Paso | Qué incluye | Estado |
 | --- | --- | --- |
 | 3.1 | Esquema de 20 tablas, restricciones, RLS por usuario, triggers de pertenencia y moneda, alta de usuario, E3 y M6 con saldos en SQL iguales al motor | Hecho |
-| 3.2 | `sync_push` y `sync_pull`: idempotencia por `op_id`, revisiones y reglas de conflicto | Pendiente |
+| 3.2 | `sync_push` y `sync_pull`: idempotencia por `op_id`, revisiones y reglas de conflicto | Hecho |
 | 3.3 | Cliente sin conexión: base por usuario, `outbox` y sincronizador | Pendiente |
 | 3.4 | Recurrencias más allá de 12 meses (M2), exportación y eliminación de cuenta | Pendiente |
 | 3.5 | Proyecto Supabase real y Auth (correo, Google, Apple, doble factor) | Pendiente |

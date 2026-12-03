@@ -483,10 +483,11 @@ create table public.devices (
 
 -- Operaciones de sincronización ya aplicadas (idempotencia por op_id). Se purgan a los 30 días.
 create table public.sync_ops (
-  op_id uuid primary key,
+  op_id uuid not null,
   user_id uuid not null references auth.users (id) on delete cascade,
   applied_at timestamptz not null default now(),
-  result jsonb not null
+  result jsonb not null,
+  primary key (user_id, op_id)
 );
 create index sync_ops_user_applied on public.sync_ops (user_id, applied_at);
 
