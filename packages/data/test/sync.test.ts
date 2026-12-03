@@ -1,0 +1,232 @@
+/**
+ * Sincronización de punta a punta contra PostgreSQL con las migraciones reales: sin conexión,
+ * respuestas perdidas, dos dispositivos, rechazos, páginas y relojes desfasados.
+ * Se omite si no hay PostgreSQL (variables PGHOST, PGPORT, PGUSER).
+ */
+import { before, test } from "node:test";
+import assert from "node:assert/strict";
+import { formatHlc } from "../src/hlc.ts";
+import { uuidv7 } from "../src/ids.ts";
+import { Repository } from "../src/repository.ts";
+import { MemoryStore } from "../src/store.ts";
+import { Synchronizer, type SyncTransport } from "../src/sync.ts";
+import { adminQuery, createUser, faulty, pgAvailable, psqlTransport, setupDatabase, type Fault } from "./pg.ts";
+
+const DB = "fincal_data_sync";
+const available = pgAvailable();
+const skip = available ? false : "PostgreSQL no disponible";
+
+before(() => {
+  if (available) setupDatabase(DB);
+});
+
+let counter = 0;
+function newUser(): string {
+  counter += 1;
+  const id = `5${String(counter).padStart(7, "0")}-0000-4000-8000-000000000000`;
+  createUser(DB, id);
+  return id;
+}
+
+function device(userId: string, name: string, transport: SyncTransport, now: () => number = Date.now) {
+  const repo = new Repository(new MemoryStore(userId, name), now);
+  return { repo, sync: new Synchronizer(repo, transport, { now }) };
+}
+
+const ACCOUNT = { name: "Cuenta sueldo", currency: "PEN", opening_balance_minor: 200000, opening_date: "2026-12-01" };
+const expense = (accountId: string, amount: number, extra: Record<string, string | number> = {}) => ({
+  direction: "expense", status: "pending", amount_minor: amount, currency: "PEN", source: "account",
+  account_id: accountId, due_date: "2026-12-05", ...extra,
+});
+
+test("Sin conexión: los cambios se guardan y se envían al volver la red", { skip }, async () => {
+  const user = newUser();
+  let fault: Fault = "offline";
+  const phone = device(user, "telefono", faulty(psqlTransport(DB, user), () => fault));
+  const account = uuidv7();
+  await phone.repo.upsert("accounts", account, ACCOUNT);
+  await phone.repo.upsert("movements", uuidv7(), expense(account, 120000, { description: "Alquiler" }));
+  const offline = await phone.sync.sync();
+  assert.equal(offline.error, "Sin conexión");
+  assert.equal(phone.repo.pendingCount(), 2);
+  assert.equal(phone.repo.list("movements").length, 1, "se ve en el dispositivo aunque no haya red");
+  assert.equal(phone.repo.store.read((s) => s.outbox[0]?.attempts), 1);
+
+  fault = "none";
+  phone.repo.store.read((s) => s.outbox).forEach((op) => (op.nextAttemptAt = 0)); // pasó la espera
+  const online = await phone.sync.sync();
+  assert.equal(online.pushed, 2);
+  assert.equal(phone.repo.pendingCount(), 0);
+  assert.equal(adminQuery<{ n: number }[]>(DB, `select count(*) n from movements where user_id = '${user}'`)[0]?.n, 1);
+  assert.ok(phone.repo.store.read((s) => Object.values(s.rows).every((row) => row.rev !== null)), "cada fila recibe su revisión");
+});
+
+test("Respuesta perdida: el reenvío no duplica nada", { skip }, async () => {
+  const user = newUser();
+  const faults: Fault[] = ["lose-push-response"];
+  const phone = device(user, "telefono", faulty(psqlTransport(DB, user), () => faults.shift() ?? "none"));
+  const account = uuidv7();
+  await phone.repo.upsert("accounts", account, ACCOUNT);
+  for (let i = 0; i < 5; i += 1) await phone.repo.upsert("movements", uuidv7(), expense(account, 1000 + i));
+  const lost = await phone.sync.sync();
+  assert.equal(lost.error, "Se perdió la respuesta");
+  assert.equal(phone.repo.pendingCount(), 6, "el dispositivo no sabe que el servidor ya los guardó");
+  phone.repo.store.read((s) => s.outbox).forEach((op) => (op.nextAttemptAt = 0));
+  const retry = await phone.sync.sync();
+  assert.equal(retry.pushed, 6);
+  assert.equal(phone.repo.pendingCount(), 0);
+  assert.equal(adminQuery<{ n: number }[]>(DB, `select count(*) n from movements where user_id = '${user}'`)[0]?.n, 5, "5 gastos, ninguno duplicado");
+});
+
+test("Dos dispositivos editan sin conexión: se fusionan y ambos terminan iguales al servidor", { skip }, async () => {
+  const user = newUser();
+  const phone = device(user, "telefono", psqlTransport(DB, user));
+  const laptop = device(user, "laptop", psqlTransport(DB, user));
+  const account = uuidv7();
+  const rent = uuidv7();
+  await phone.repo.upsert("accounts", account, ACCOUNT);
+  await phone.repo.upsert("movements", rent, expense(account, 120000, { description: "Alquiler" }));
+  await phone.sync.sync();
+  await laptop.sync.sync();
+  assert.equal(laptop.repo.get("movements", rent)?.["description"], "Alquiler");
+
+  await phone.repo.upsert("movements", rent, { description: "Alquiler diciembre" });
+  await laptop.repo.upsert("movements", rent, { amount_minor: 125000 });
+  await laptop.sync.sync();
+  await phone.sync.sync();
+  await laptop.sync.sync();
+  for (const d of [phone, laptop]) {
+    const row = d.repo.get("movements", rent);
+    assert.equal(row?.["description"], "Alquiler diciembre");
+    assert.equal(row?.["amount_minor"], 125000);
+  }
+});
+
+test("Pago en un dispositivo y reprogramación en otro: se conserva el pago (regla 2)", { skip }, async () => {
+  const user = newUser();
+  const phone = device(user, "telefono", psqlTransport(DB, user));
+  const laptop = device(user, "laptop", psqlTransport(DB, user));
+  const account = uuidv7();
+  const rent = uuidv7();
+  await phone.repo.upsert("accounts", account, ACCOUNT);
+  await phone.repo.upsert("movements", rent, expense(account, 120000));
+  await phone.sync.sync();
+  await laptop.sync.sync();
+  await phone.repo.upsert("movements", rent, { status: "done", done_date: "2026-12-05" });
+  await phone.sync.sync();
+  await laptop.repo.upsert("movements", rent, { status: "pending", due_date: "2026-12-08" }); // sin haber visto el pago
+  await laptop.sync.sync();
+  await phone.sync.sync();
+  for (const d of [phone, laptop]) {
+    const row = d.repo.get("movements", rent);
+    assert.equal(row?.["status"], "done");
+    assert.equal(row?.["done_date"], "2026-12-05");
+    assert.equal(row?.["due_date"], "2026-12-08");
+  }
+});
+
+test("Un cambio rechazado se aparta para el usuario y no bloquea a los demás", { skip }, async () => {
+  const user = newUser();
+  const phone = device(user, "telefono", psqlTransport(DB, user));
+  const account = uuidv7();
+  await phone.repo.upsert("accounts", account, ACCOUNT);
+  await phone.repo.upsert("movements", uuidv7(), expense(account, 500, { currency: "USD" }));
+  await phone.repo.upsert("movements", uuidv7(), expense(account, 12000, { description: "Internet" }));
+  const report = await phone.sync.sync();
+  assert.equal(report.pushed, 2);
+  assert.equal(report.rejected, 1);
+  const [rejected] = phone.repo.rejected();
+  assert.match(rejected?.lastError ?? "", /moneda/);
+  assert.equal(phone.repo.pendingCount(), 0, "el rechazado no se reintenta solo");
+  await phone.repo.dismissRejected(rejected?.opId ?? "");
+  assert.equal(phone.repo.rejected().length, 0);
+});
+
+test("Descarga por páginas: un dispositivo nuevo recibe todo, sin huecos ni repetidos", { skip }, async () => {
+  const user = newUser();
+  const phone = device(user, "telefono", psqlTransport(DB, user));
+  const account = uuidv7();
+  await phone.repo.upsert("accounts", account, ACCOUNT);
+  for (let i = 0; i < 23; i += 1) await phone.repo.upsert("movements", uuidv7(), expense(account, 100 + i));
+  await phone.sync.sync();
+  const repo = new Repository(new MemoryStore(user, "tablet"));
+  const report = await new Synchronizer(repo, psqlTransport(DB, user), { pageSize: 5 }).sync();
+  assert.equal(repo.list("movements").length, 23);
+  assert.equal(repo.list("accounts").length, 1);
+  assert.equal(report.pulled, 26, "23 movimientos, 1 cuenta, perfil y configuración");
+});
+
+test("Reloj atrasado: un cambio hecho después de ver el del otro dispositivo gana (M3)", { skip }, async () => {
+  const user = newUser();
+  const phone = device(user, "telefono", psqlTransport(DB, user));
+  const old = device(user, "tablet-vieja", psqlTransport(DB, user), () => Date.parse("2020-01-01T00:00:00Z"));
+  const account = uuidv7();
+  await phone.repo.upsert("accounts", account, ACCOUNT);
+  await phone.repo.upsert("accounts", account, { name: "Nombre del teléfono" });
+  await phone.sync.sync();
+  await old.sync.sync();
+  await old.repo.upsert("accounts", account, { name: "Nombre de la tablet" });
+  const sent = old.repo.store.read((s) => s.outbox[0]?.hlc ?? "");
+  assert.ok(sent > formatHlc(Date.parse("2026-01-01"), 0, "x"), "el reloj de la tablet avanzó al recibir los datos");
+  await old.sync.sync();
+  await phone.sync.sync();
+  assert.equal(phone.repo.get("accounts", account)?.["name"], "Nombre de la tablet");
+});
+
+test("Convergencia: 3 dispositivos, 40 rondas al azar con fallas de red; todos terminan iguales al servidor", { skip }, async () => {
+  let seed = 20261203;
+  const random = (): number => {
+    seed = (seed * 1103515245 + 12345) % 2 ** 31;
+    return seed / 2 ** 31;
+  };
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)] as T;
+  const user = newUser();
+  const faultFor = (): Fault => pick(["none", "none", "none", "offline", "lose-push-response", "lose-pull-response"] as const);
+  const devices = ["telefono", "laptop", "tablet"].map((name) => device(user, name, faulty(psqlTransport(DB, user), faultFor)));
+  const account = uuidv7();
+  await devices[0]!.repo.upsert("accounts", account, ACCOUNT);
+  await devices[0]!.sync.sync();
+  const ids: string[] = [];
+
+  for (let round = 0; round < 40; round += 1) {
+    const d = pick(devices);
+    const action = random();
+    const known = ids.filter((id) => d.repo.get("movements", id) !== null);
+    if (action < 0.35 || known.length === 0) {
+      const id = uuidv7();
+      ids.push(id);
+      await d.repo.upsert("movements", id, expense(account, 100 + round, { description: `Gasto ${round}` }));
+    } else if (action < 0.7) {
+      await d.repo.upsert("movements", pick(known), pick([{ description: `Editado ${round}` }, { amount_minor: 500 + round }, { status: "done", done_date: "2026-12-06" }]));
+    } else if (action < 0.8) {
+      await d.repo.remove("movements", pick(known));
+    } else {
+      d.repo.store.read((s) => s.outbox).forEach((op) => (op.nextAttemptAt = 0));
+      await d.sync.sync();
+    }
+  }
+
+  // Red estable: varias rondas de sincronización en todos los dispositivos.
+  const stable = psqlTransport(DB, user);
+  const finals = devices.map((d) => new Synchronizer(d.repo, stable));
+  for (let i = 0; i < 3; i += 1) {
+    for (const [index, s] of finals.entries()) {
+      devices[index]!.repo.store.read((st) => st.outbox).forEach((op) => (op.nextAttemptAt = 0));
+      await s.sync();
+    }
+  }
+  const server = adminQuery<{ id: string; description: string | null; amount_minor: number; status: string; deleted: boolean }[]>(DB,
+    `select id, description, amount_minor, status, deleted_at is not null as deleted from movements where user_id = '${user}' order by id`);
+  const live = server.filter((row) => !row.deleted);
+  for (const d of devices) {
+    assert.equal(d.repo.pendingCount(), 0);
+    const local = d.repo.list("movements")
+      .map((row) => ({ id: row.id, description: row["description"] ?? null, amount_minor: row["amount_minor"], status: row["status"] }))
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
+    assert.deepEqual(local, live.map(({ deleted: _d, ...row }) => row));
+  }
+  assert.ok(ids.length >= 10 && server.some((row) => row.deleted) && live.length >= 5, "la prueba ejerció altas, ediciones y borrados");
+  const unique = new Set(server.map((row) => row.id));
+  assert.equal(unique.size, server.length, "ninguna fila duplicada en el servidor");
+  assert.ok(ids.every((id) => unique.has(id)), "ningún gasto creado se perdió");
+});

@@ -1,0 +1,11 @@
+/**
+ * @fincal/data — base local del dispositivo, cola de operaciones y sincronización.
+ * La interfaz solo habla con el repositorio; el sincronizador es la única pieza que habla con
+ * Supabase (sección 1, capas 4 y 5).
+ */
+export * from "./hlc.ts";
+export * from "./ids.ts";
+export * from "./store.ts";
+export * from "./repository.ts";
+export * from "./sync.ts";
+// file-store.ts usa node:fs y se importa aparte (pruebas y herramientas en Node).

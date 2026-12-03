@@ -12,10 +12,11 @@
   ],
   "scripts": {
     "test": "node --test \"packages/*/test/**/*.test.ts\"",
-    "typecheck": "tsc -p packages/engine/tsconfig.json",
+    "typecheck": "tsc -p packages/engine/tsconfig.json && tsc -p packages/data/tsconfig.json",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"packages/engine/src/**\" --test-coverage-lines=95 \"packages/*/test/**/*.test.ts\"",
     "acceptance": "node scripts/acceptance-report.ts",
-    "test:db": "supabase/tests/run.sh"
+    "test:db": "supabase/tests/run.sh",
+    "test:data": "node --test \"packages/data/test/**/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "^22.18.0",

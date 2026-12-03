@@ -42,3 +42,5 @@ jobs:
           node-version: 22
       - name: Migraciones, aislamiento entre usuarios y paridad de saldos con el motor
         run: npm run test:db
+      - name: Sincronización de punta a punta, cierres forzados y reinicios
+        run: npm run test:data

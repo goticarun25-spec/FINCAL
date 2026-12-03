@@ -28,7 +28,7 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 | --- | --- | --- |
 | 3.1 | Esquema de 20 tablas, restricciones, RLS por usuario, triggers de pertenencia y moneda, alta de usuario, E3 y M6 con saldos en SQL iguales al motor | Hecho |
 | 3.2 | `sync_push` y `sync_pull`: idempotencia por `op_id`, revisiones y reglas de conflicto | Hecho |
-| 3.3 | Cliente sin conexión: base por usuario, `outbox` y sincronizador | Pendiente |
+| 3.3 | Cliente sin conexión: base por usuario, `outbox`, reloj HLC y sincronizador (`packages/data`). Las bases de IndexedDB y SQLite cifrado se conectan en las fases 4 y 9 y deben pasar las mismas pruebas | Hecho |
 | 3.4 | Recurrencias más allá de 12 meses (M2), exportación y eliminación de cuenta | Pendiente |
 | 3.5 | Proyecto Supabase real y Auth (correo, Google, Apple, doble factor) | Pendiente |
 
@@ -36,6 +36,7 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 
 ```
 packages/engine/   Motor financiero: funciones puras, sin dependencias
+packages/data/     Base local, cola de cambios (outbox) y sincronizador
 supabase/          Migraciones SQL, RLS y pruebas de la base (tests/run.sh)
 docs/              Especificación y auditorías aprobadas
   src/             Código fuente
@@ -52,6 +53,7 @@ npm run typecheck   # revisión de tipos (requiere npm install)
 npm run coverage    # cobertura; falla si las líneas cubiertas bajan de 95 %
 npm run acceptance  # evidencia de la auditoría de aceptación (escenario, esperado, obtenido)
 npm run test:db     # migraciones, aislamiento entre usuarios y paridad de saldos (requiere PostgreSQL 15+)
+npm run test:data   # sincronización de punta a punta, cierres forzados y reinicios (requiere PostgreSQL)
 ```
 
 ## Reglas del código

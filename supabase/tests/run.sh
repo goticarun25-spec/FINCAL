@@ -2,7 +2,8 @@
 # Aplica las migraciones en una base nueva y ejecuta las pruebas SQL.
 # Uso: supabase/tests/run.sh   (requiere PostgreSQL 15+; variables PGHOST, PGPORT, PGUSER)
 set -euo pipefail
-cd "$(dirname "$0")/.."
+TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$TESTS_DIR/.."
 DB=${FINCAL_TEST_DB:-fincal_test}
 # Paridad de saldos con el motor: se regenera en cada ejecución (200 mundos al azar).
 node tests/generate-parity.ts "${FINCAL_PARITY_WORLDS:-200}" >/dev/null
@@ -20,4 +21,4 @@ FAILED=$("${PSQL[@]}" -d "$DB" -t -A -c "select count(*) from tests.results wher
 TOTAL=$("${PSQL[@]}" -d "$DB" -t -A -c "select count(*) from tests.results")
 echo "SQL: $((TOTAL - FAILED)) de $TOTAL comprobaciones aprobadas"
 [ "$FAILED" -eq 0 ]
-bash "$(dirname "$0")/concurrencia.sh"
+bash "$TESTS_DIR/concurrencia.sh"
