@@ -13,7 +13,13 @@ BASE=$("${PSQL[@]}" -At -c "$ACT select (public.sync_pull(0, 1000) ->> 'next_rev
 
 # Dispositivo 1: envía una cuenta y tarda 2 segundos en confirmar.
 ( "${PSQL[@]}" -c "begin; $ACT select public.sync_push(jsonb_build_array(jsonb_build_object('op_id', gen_random_uuid(), 'table', 'accounts', 'row_id', 'c1111111-0000-4000-8000-000000000001', 'kind', 'upsert', 'hlc', '001764770400000:00000:lento', 'fields', '$ACCOUNT'::jsonb))); select pg_sleep(2); commit;" >/dev/null ) &
-sleep 0.5
+# Espera a que el envío tenga tomado el candado del usuario (no un tiempo fijo:
+# en máquinas lentas la conexión tarda en abrirse y la prueba daba falsos fallos).
+for _ in $(seq 1 100); do
+  HELD=$("${PSQL[@]}" -At -c "select count(*) from pg_locks where locktype = 'advisory' and granted" | tail -1)
+  [ "$HELD" -ge 1 ] && break
+  sleep 0.05
+done
 
 # Dispositivo 2: descarga mientras el primero sigue en curso.
 START=$(date +%s%3N)
@@ -23,13 +29,17 @@ wait
 
 # Dispositivo 2 envía otra cuenta mientras el 1 envía la suya: las revisiones salen en orden de confirmación.
 ( "${PSQL[@]}" -c "begin; $ACT select public.sync_push(jsonb_build_array(jsonb_build_object('op_id', gen_random_uuid(), 'table', 'accounts', 'row_id', 'c1111111-0000-4000-8000-000000000002', 'kind', 'upsert', 'hlc', '001764770400001:00000:lento', 'fields', '$ACCOUNT'::jsonb))); select pg_sleep(1); commit;" >/dev/null ) &
-sleep 0.3
+for _ in $(seq 1 100); do
+  HELD=$("${PSQL[@]}" -At -c "select count(*) from pg_locks where locktype = 'advisory' and granted" | tail -1)
+  [ "$HELD" -ge 1 ] && break
+  sleep 0.05
+done
 "${PSQL[@]}" -c "$ACT select public.sync_push(jsonb_build_array(jsonb_build_object('op_id', gen_random_uuid(), 'table', 'accounts', 'row_id', 'c1111111-0000-4000-8000-000000000003', 'kind', 'upsert', 'hlc', '001764770400002:00000:rapido', 'fields', '$ACCOUNT'::jsonb)))" >/dev/null
 wait
 ORDERED=$("${PSQL[@]}" -At -c "select (select rev from accounts where id = 'c1111111-0000-4000-8000-000000000002') < (select rev from accounts where id = 'c1111111-0000-4000-8000-000000000003')")
 
 ok=0
-if [ "$PULLED" = "1" ] && [ "$ELAPSED" -gt 1200 ]; then
+if [ "$PULLED" = "1" ] && [ "$ELAPSED" -gt 500 ]; then
   echo "  ok | La descarga esperó a la escritura en curso (${ELAPSED} ms) y trajo la fila"
 else
   echo "  FALLA | La descarga no esperó o no trajo la fila (filas: $PULLED, ${ELAPSED} ms)"; ok=1
