@@ -816,9 +816,9 @@ const integration: Scenario[] = [
   {
     id: "IN-03",
     area: "Integración",
-    title: "Módulo de tarjetas apagado y encendido (D8): el motor no cambia",
+    title: "Módulo de tarjetas apagado y encendido (D8): el motor no depende del módulo (la parte de pantallas se prueba en las fases 3 y 6)",
     inputs: ["Cuenta S/ 2,000; Visa con estado de S/ 450 el 5 dic", "El módulo es solo de interfaz: el motor recibe los mismos datos"],
-    expected: { "Disponible con el módulo encendido · apagado": "S/ 1,550 · S/ 1,550", "Aviso con el módulo apagado": "Tienes S/ 450 por pagar en tarjetas", "Datos borrados al apagar": "ninguno" },
+    expected: { "Disponible con el módulo encendido · apagado": "S/ 1,550 · S/ 1,550", "Aviso con el módulo apagado": "Tienes S/ 450 por pagar en tarjetas" },
     run: () => {
       const data = engine({ accounts: [account("corriente", S(2_000), { openingDate: "2026-12-01" })], cards: [visa(450)] });
       const on = computeSnapshot(data, "2026-12-03", snapshotOptions).byCurrency.PEN;
@@ -827,7 +827,6 @@ const integration: Scenario[] = [
       return {
         "Disponible con el módulo encendido · apagado": `${soles(on?.available.available ?? 0n)} · ${soles(off?.available.available ?? 0n)}`,
         "Aviso con el módulo apagado": `Tienes ${soles(owed)} por pagar en tarjetas`,
-        "Datos borrados al apagar": "ninguno",
       };
     },
   },
