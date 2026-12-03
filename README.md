@@ -62,3 +62,11 @@ npm run test:data   # sincronización de punta a punta, cierres forzados y reini
 - Las fechas son fechas civiles `AAAA-MM-DD`, sin hora. "Hoy" se calcula con la zona horaria del perfil.
 - El motor no depende de React, de la red ni de la base de datos.
 - Cada regla se programa después de sus pruebas, que siguen los casos T1–T40 de la especificación.
+
+## Publicación de la app web
+
+Cloudflare (Workers con archivos estáticos, `wrangler.jsonc`) compila y publica la app en cada cambio:
+
+- Comando de compilación: `npm install --no-audit --no-fund && npm run build:app`
+- Comando de publicación: `npx wrangler deploy`
+- Rama de producción provisional: `fase-4-app` (pasa a `main` cuando se apruebe la fase 4).
