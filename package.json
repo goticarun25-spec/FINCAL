@@ -1,0 +1,21 @@
+{
+  "name": "fincal",
+  "private": true,
+  "version": "0.0.0",
+  "description": "FINCAL: calendario financiero inteligente (web, Android e iOS).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "node --test \"packages/*/test/**/*.test.ts\"",
+    "typecheck": "tsc -p packages/engine/tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,12 @@
+/**
+ * @fincal/engine — motor financiero de FINCAL.
+ * Funciones puras: sin interfaz, sin red y sin base de datos.
+ * Especificación: versión 2.5 (Fase 1 aprobada).
+ */
+export * from "./money.ts";
+export * from "./dates.ts";
+export * from "./currency.ts";
+export * from "./types.ts";
+export * from "./balance.ts";
+export * from "./reconciliation.ts";
+export * from "./recurrence.ts";

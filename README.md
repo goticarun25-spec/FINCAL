@@ -1,0 +1,41 @@
+# FINCAL
+
+Calendario financiero inteligente para web, Android e iOS. Responde tres preguntas: cuánto dinero tienes realmente, cuánto está comprometido y cuánto puedes gastar hoy sin poner en riesgo tus próximos pagos.
+
+## Estado
+
+**Fase 2: motor financiero.** Todavía no hay interfaz. La especificación aprobada es la versión 2.5 (Fase 1).
+
+| Regla | Qué calcula | Estado |
+| --- | --- | --- |
+| Convenciones y R15 | Dinero en unidades menores, redondeo bancario, fechas civiles, zona horaria del perfil, conversión de monedas | Hecho |
+| R1 | Saldo real de cada cuenta y saldo utilizable | Hecho |
+| R17 | Conciliación de cuentas | Hecho |
+| R13 | Fechas de las recurrencias | Hecho |
+| R3 a R6 | Saldo proyectado confirmado, reserva, horizonte y disponible | Pendiente |
+| R7 a R10, R16 | Tarjetas, doble conteo, transferencias y préstamos | Pendiente |
+| R11, R12, R14 | Alertas, simulador y análisis | Pendiente |
+
+## Estructura
+
+```
+packages/engine/   Motor financiero: funciones puras, sin dependencias
+  src/             Código fuente
+  test/            Pruebas (node:test) e invariantes con datos aleatorios
+```
+
+## Pruebas
+
+Requiere Node.js 22.18 o superior, que ejecuta TypeScript directamente.
+
+```
+npm test            # todas las pruebas
+npm run typecheck   # revisión de tipos (requiere npm install)
+```
+
+## Reglas del código
+
+- Los importes son `bigint` en unidades menores (céntimos). Nunca se usa `number` para dinero.
+- Las fechas son fechas civiles `AAAA-MM-DD`, sin hora. "Hoy" se calcula con la zona horaria del perfil.
+- El motor no depende de React, de la red ni de la base de datos.
+- Cada regla se programa después de sus pruebas, que siguen los casos T1–T40 de la especificación.

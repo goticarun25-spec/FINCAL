@@ -1,0 +1,13 @@
+{
+  "name": "@fincal/engine",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Motor financiero de FINCAL: funciones puras, sin interfaz, sin red y sin base de datos.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\""
+  }
+}
