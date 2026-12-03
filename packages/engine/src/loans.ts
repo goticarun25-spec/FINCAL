@@ -76,9 +76,27 @@ export function undividedPaidSince(liability: Liability, data: LoanData, asOf: C
 }
 
 export interface LoanSummary {
+  /** Capital pendiente K. Es provisional si hay cuotas sin desglose sin conciliar. */
   readonly capital: Minor;
+  /**
+   * true si K todavía trata como capital cuotas pagadas sin desglose: el capital real puede ser
+   * mayor y los intereses de esas cuotas aún no se conocen. La interfaz lo rotula "Capital estimado"
+   * y pide el desglose o la conciliación con el banco. FINCAL nunca inventa intereses.
+   */
+  readonly capitalIsProvisional: boolean;
+  /** Cuotas pagadas sin desglose desde la última conciliación (para pedir su desglose). */
+  readonly undividedInstallmentIds: readonly string[];
+  /** Intereses pagados con desglose del cronograma del banco. */
   readonly interestPaid: Minor;
+  /** Comisiones y seguros pagados con desglose del cronograma del banco. */
   readonly feesPaid: Minor;
+  /**
+   * Intereses y comisiones determinados al conciliar con el capital que indica el banco
+   * (i = min(max(0, K_banco − K_calculado), P_sd)). Es una cifra real, no estimada, pero no se
+   * puede separar entre intereses y comisiones: se muestra como "Intereses y comisiones (según
+   * conciliación)".
+   */
+  readonly chargesFromReconciliation: Minor;
   /** Cuotas futuras (capital + intereses + comisiones), pendientes o previstas. */
   readonly futureInstallments: Minor;
 }
@@ -90,12 +108,14 @@ function isLoanCharge(movement: Movement, liability: Liability): boolean {
 export function loanSummary(liability: Liability, data: LoanData, asOf: CivilDate): LoanSummary {
   let interestPaid = 0n;
   let feesPaid = 0n;
+  let chargesFromReconciliation = 0n;
   let futureInstallments = 0n;
   for (const movement of data.movements) {
     if (!isLoanCharge(movement, liability)) continue;
     if (movement.status === "done" && movement.doneDate && movement.doneDate <= asOf) {
-      if (movement.chargeKind === "interest") interestPaid += movement.amount;
-      if (movement.chargeKind === "fee") feesPaid += movement.amount;
+      if (movement.source === "liability") chargesFromReconciliation += movement.amount; // reclasificación
+      else if (movement.chargeKind === "interest") interestPaid += movement.amount;
+      else if (movement.chargeKind === "fee") feesPaid += movement.amount;
     } else if (movement.status === "pending" || movement.status === "planned") {
       futureInstallments += movement.amount;
     }
@@ -104,7 +124,28 @@ export function loanSummary(liability: Liability, data: LoanData, asOf: CivilDat
     if (transfer.kind !== "loan_principal" || transfer.toLiabilityId !== liability.id) continue;
     if (transfer.status === "pending" || transfer.status === "planned") futureInstallments += transfer.amountTo;
   }
-  return { capital: loanCapital(liability, data, asOf), interestPaid, feesPaid, futureInstallments };
+  const since = lastLoanReconciliation(liability, data);
+  const undividedInstallmentIds = data.transfers
+    .filter(
+      (t) =>
+        t.kind === "loan_principal" &&
+        t.toLiabilityId === liability.id &&
+        t.undivided === true &&
+        t.status === "done" &&
+        t.doneDate !== undefined &&
+        t.doneDate <= asOf &&
+        (since === null || t.doneDate > since),
+    )
+    .map((t) => t.id);
+  return {
+    capital: loanCapital(liability, data, asOf),
+    capitalIsProvisional: undividedInstallmentIds.length > 0,
+    undividedInstallmentIds,
+    interestPaid,
+    feesPaid,
+    chargesFromReconciliation,
+    futureInstallments,
+  };
 }
 
 export interface LoanReconciliation {

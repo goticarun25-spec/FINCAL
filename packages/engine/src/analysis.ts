@@ -174,8 +174,8 @@ export interface EstimatedSavings {
 
 /**
  * Ahorro estimado = ingresos del mes − gastos del mes, contando lo recibido o pagado y lo
- * confirmado y pendiente hasta fin de mes. Ingresos: solo confirmados no atrasados (D5).
- * Gastos: pendientes y previstos, también los atrasados (vencen hoy, R2).
+ * confirmado y pendiente hasta fin de mes. Los previstos (estimados) no cuentan.
+ * Ingresos: confirmados no atrasados (D5). Gastos: pendientes, también los atrasados (vencen hoy, R2).
  */
 export function estimatedSavings(input: {
   readonly ledger: LedgerData;
@@ -191,10 +191,10 @@ export function estimatedSavings(input: {
   let expenses = realized.expenses;
   if (input.today <= input.to) {
     for (const movement of input.ledger.movements) {
-      if (movement.currency !== input.currency || movement.status === "done" || movement.status === "cancelled") continue;
+      if (movement.currency !== input.currency || movement.status !== "pending") continue;
       if (movement.dueDate > input.to) continue;
       if (movement.direction === "income") {
-        if (movement.source === "account" && movement.status === "pending" && movement.dueDate >= input.today && movement.dueDate >= input.from) {
+        if (movement.source === "account" && movement.dueDate >= input.today && movement.dueDate >= input.from) {
           income += movement.amount;
         }
         continue;

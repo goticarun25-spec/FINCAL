@@ -320,3 +320,11 @@ test("R14: ahorro estimado = recibido o pagado + confirmado y pendiente hasta fi
     savings: 355_000n,
   });
 });
+
+test("R14: el ahorro estimado no cuenta gastos ni ingresos previstos (estimados)", () => {
+  const data = engineData({
+    accounts: [account("corriente", 100_000n)],
+    movements: [pendingExpense("estimado", 9_000n, "2026-12-20", { status: "planned" }), pendingIncome("venta", 5_000n, "2026-12-21", { status: "planned" })],
+  });
+  assert.deepEqual(pen(data, "2026-12-03").month.estimatedSavings, { income: 0n, expenses: 0n, savings: 0n });
+});

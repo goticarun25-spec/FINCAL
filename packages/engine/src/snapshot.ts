@@ -26,7 +26,7 @@ import { adjustmentEffect, movementEffect, realBalance, transferEffect, usableBa
 import { cardSchedule, type CardData, type CardSchedule, type CreditCard, type InstallmentPlan, type StatementInfo } from "./cards.ts";
 import { convert, type CurrencyCode, type ExchangeRate } from "./currency.ts";
 import { addDays, daysBetween, endOfMonth, maxDate, minDate, type CivilDate } from "./dates.ts";
-import { loanCapital, loanSummary, needsLoanReconciliation, type Liability, type LoanSummary } from "./loans.ts";
+import { loanSummary, needsLoanReconciliation, type Liability, type LoanSummary } from "./loans.ts";
 import { minMinor, type Minor } from "./money.ts";
 import { futureFlows, projectedSeries, type ExternalObligation, type Flow, type ProjectionPoint } from "./projection.ts";
 import { computeReserve, type ReserveConfig, type ReserveResult } from "./reserve.ts";
@@ -119,7 +119,7 @@ export interface CurrencySnapshot {
   readonly accounts: readonly { readonly account: Account; readonly balance: Minor | null }[];
   readonly reserve: ReserveResult;
   readonly available: AvailableResult;
-  /** T17 · R6.4: parte del disponible que es dinero prestado. */
+  /** R6.4: parte del disponible que es dinero prestado (préstamos o disposiciones de los últimos 30 días). */
   readonly borrowedInAvailable: Minor;
   /** SP(d) de hoy a hoy + 92. */
   readonly series: readonly ProjectionPoint[];
@@ -140,6 +140,9 @@ export interface Snapshot {
   readonly computedAt?: string;
   readonly byCurrency: Partial<Record<CurrencyCode, CurrencySnapshot>>;
 }
+
+/** R6.4: ventana para rotular el dinero prestado. */
+export const BORROWED_LOOKBACK_DAYS = 30;
 
 function defaultCurrencies(data: EngineData): CurrencyCode[] {
   const set = new Set<CurrencyCode>();
@@ -266,12 +269,23 @@ function currencySnapshot(data: EngineData, today: CivilDate, currency: Currency
     riskOn,
   });
 
-  // T17 · R6.4: dinero prestado dentro del disponible.
+  // R6.4 (T17): si U incluye dinero de un préstamo o de una disposición de efectivo recibidos en
+  // los últimos 30 días, se indica qué parte del disponible es dinero prestado. D no cambia.
   const usableIds = new Set(homeScope.accountIds);
-  const borrowedCapital = liabilities
-    .filter((l) => l.status === "active" && usableIds.has(l.accountId))
-    .reduce((sum, l) => sum + loanCapital(l, data, today), 0n);
-  const borrowedInAvailable = borrowedCapital > 0n ? minMinor(available.available, borrowedCapital) : 0n;
+  const since = addDays(today, -BORROWED_LOOKBACK_DAYS);
+  const borrowedRecently = data.transfers
+    .filter(
+      (t) =>
+        (t.kind === "loan_disbursement" || t.kind === "card_cash_advance") &&
+        t.status === "done" &&
+        t.doneDate !== undefined &&
+        t.doneDate >= since &&
+        t.doneDate <= today &&
+        t.toAccountId !== undefined &&
+        usableIds.has(t.toAccountId),
+    )
+    .reduce((sum, t) => sum + t.amountTo, 0n);
+  const borrowedInAvailable = borrowedRecently > 0n ? minMinor(available.available, borrowedRecently) : 0n;
 
   return {
     currency,

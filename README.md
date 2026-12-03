@@ -38,6 +38,7 @@ Requiere Node.js 22.18 o superior, que ejecuta TypeScript directamente.
 npm test            # todas las pruebas
 npm run typecheck   # revisión de tipos (requiere npm install)
 npm run coverage    # cobertura; falla si las líneas cubiertas bajan de 95 %
+npm run acceptance  # evidencia de la auditoría de aceptación (escenario, esperado, obtenido)
 ```
 
 ## Reglas del código
