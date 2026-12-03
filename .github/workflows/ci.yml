@@ -16,5 +16,5 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Revisar tipos
         run: npm run typecheck
-      - name: Pruebas del motor
-        run: npm test
+      - name: Pruebas del motor y cobertura (mínimo 95 %)
+        run: npm run coverage

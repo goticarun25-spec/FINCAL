@@ -13,9 +13,9 @@
  */
 import type { InstallmentPlan } from "./cards.ts";
 import type { CurrencyCode } from "./currency.ts";
-import type { CivilDate } from "./dates.ts";
-import type { Minor } from "./money.ts";
-import type { LedgerData } from "./types.ts";
+import { endOfMonth, type CivilDate } from "./dates.ts";
+import { divRoundHalfEven, type Minor } from "./money.ts";
+import type { LedgerData, Movement } from "./types.ts";
 
 export interface AnalysisTotals {
   readonly ordinaryIncome: Minor;
@@ -89,4 +89,152 @@ export function analysisTotals(input: {
     reconciliationDifferences,
     cardAdjustments,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Alcance de Análisis, % comprometido, ahorro estimado y serie mensual
+// ---------------------------------------------------------------------------
+
+export type AnalysisScopeKind = "usable" | "all" | "custom";
+
+export interface AnalysisScope {
+  readonly kind: AnalysisScopeKind;
+  readonly accountIds: readonly string[];
+}
+
+/**
+ * Alcance de Análisis. Por defecto, las cuentas utilizables (igual que Inicio y Calendario).
+ * Los movimientos de cuenta se filtran por el alcance; los de tarjetas y préstamos son
+ * deudas del usuario y se mantienen. Las conciliaciones solo cuentan las cuentas del alcance.
+ */
+export function analysisScope(ledger: LedgerData, currency: CurrencyCode, accountIds?: readonly string[]): AnalysisScope {
+  const inCurrency = ledger.accounts.filter((a) => a.currency === currency);
+  const usable = inCurrency.filter((a) => a.status === "active" && a.includeInAvailable).map((a) => a.id);
+  if (accountIds === undefined) return { kind: "usable", accountIds: usable };
+  const chosen = inCurrency.filter((a) => accountIds.includes(a.id)).map((a) => a.id);
+  const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
+  if (same(chosen, usable)) return { kind: "usable", accountIds: usable };
+  if (same(chosen, inCurrency.map((a) => a.id))) return { kind: "all", accountIds: chosen };
+  return { kind: "custom", accountIds: chosen };
+}
+
+export function scopedLedger(ledger: LedgerData, scope: AnalysisScope): LedgerData {
+  const ids = new Set(scope.accountIds);
+  return {
+    accounts: ledger.accounts.filter((a) => ids.has(a.id)),
+    movements: ledger.movements.filter((m) => m.source !== "account" || (m.accountId !== undefined && ids.has(m.accountId))),
+    transfers: ledger.transfers,
+    adjustments: ledger.adjustments.filter((a) => a.targetKind !== "account" || ids.has(a.targetId)),
+  };
+}
+
+export type CommittedRatio =
+  | { readonly kind: "ratio"; readonly basisPoints: bigint; readonly recurringExpenses: Minor; readonly recurringIncome: Minor }
+  /** L1: sin ingresos recurrentes no se divide. */
+  | { readonly kind: "no-recurring-income"; readonly recurringExpenses: Minor };
+
+/** Fecha que ubica un movimiento en el mes: la real si se realizó, si no la programada. */
+function monthDate(movement: Movement): CivilDate {
+  return movement.status === "done" && movement.doneDate ? movement.doneDate : movement.dueDate;
+}
+
+/** % de ingresos comprometido = gastos recurrentes del mes ÷ ingresos recurrentes del mes. */
+export function committedRatio(input: {
+  readonly ledger: LedgerData;
+  readonly currency: CurrencyCode;
+  readonly from: CivilDate;
+  readonly to: CivilDate;
+}): CommittedRatio {
+  let recurringIncome = 0n;
+  let recurringExpenses = 0n;
+  for (const movement of input.ledger.movements) {
+    if (movement.recurringRuleId === undefined || movement.status === "cancelled" || movement.currency !== input.currency) continue;
+    const date = monthDate(movement);
+    if (date < input.from || date > input.to) continue;
+    if (movement.direction === "income") {
+      if (movement.source === "account") recurringIncome += movement.amount;
+    } else {
+      recurringExpenses += movement.amount;
+    }
+  }
+  if (recurringIncome <= 0n) return { kind: "no-recurring-income", recurringExpenses };
+  return {
+    kind: "ratio",
+    basisPoints: divRoundHalfEven(recurringExpenses * 10_000n, recurringIncome),
+    recurringExpenses,
+    recurringIncome,
+  };
+}
+
+export interface EstimatedSavings {
+  readonly income: Minor;
+  readonly expenses: Minor;
+  readonly savings: Minor;
+}
+
+/**
+ * Ahorro estimado = ingresos del mes − gastos del mes, contando lo recibido o pagado y lo
+ * confirmado y pendiente hasta fin de mes. Ingresos: solo confirmados no atrasados (D5).
+ * Gastos: pendientes y previstos, también los atrasados (vencen hoy, R2).
+ */
+export function estimatedSavings(input: {
+  readonly ledger: LedgerData;
+  readonly plans: readonly InstallmentPlan[];
+  readonly cards?: readonly { readonly id: string; readonly currency: CurrencyCode }[];
+  readonly currency: CurrencyCode;
+  readonly today: CivilDate;
+  readonly from: CivilDate;
+  readonly to: CivilDate;
+}): EstimatedSavings {
+  const realized = analysisTotals(input);
+  let income = realized.income;
+  let expenses = realized.expenses;
+  if (input.today <= input.to) {
+    for (const movement of input.ledger.movements) {
+      if (movement.currency !== input.currency || movement.status === "done" || movement.status === "cancelled") continue;
+      if (movement.dueDate > input.to) continue;
+      if (movement.direction === "income") {
+        if (movement.source === "account" && movement.status === "pending" && movement.dueDate >= input.today && movement.dueDate >= input.from) {
+          income += movement.amount;
+        }
+        continue;
+      }
+      const overdue = movement.dueDate < input.today;
+      if (!overdue && movement.dueDate < input.from) continue;
+      expenses += movement.amount;
+      const plan = input.plans.find((p) => p.purchaseMovementId === movement.id);
+      if (plan) expenses += plan.total - plan.principal;
+    }
+  }
+  return { income, expenses, savings: income - expenses };
+}
+
+export interface MonthTotals extends AnalysisTotals {
+  /** Mes en formato AAAA-MM. */
+  readonly month: string;
+}
+
+/** Barras por mes de Análisis: los mismos totales de R14, mes a mes (ambos meses incluidos). */
+export function monthlySeries(input: {
+  readonly ledger: LedgerData;
+  readonly plans: readonly InstallmentPlan[];
+  readonly cards?: readonly { readonly id: string; readonly currency: CurrencyCode }[];
+  readonly currency: CurrencyCode;
+  readonly fromMonth: string;
+  readonly toMonth: string;
+}): MonthTotals[] {
+  const result: MonthTotals[] = [];
+  let [year, month] = input.fromMonth.split("-").map(Number) as [number, number];
+  for (;;) {
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    if (key > input.toMonth) break;
+    const from = `${key}-01`;
+    result.push({ month: key, ...analysisTotals({ ...input, from, to: endOfMonth(from) }) });
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return result;
 }

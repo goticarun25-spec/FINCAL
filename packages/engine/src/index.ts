@@ -16,3 +16,6 @@ export * from "./available.ts";
 export * from "./cards.ts";
 export * from "./loans.ts";
 export * from "./analysis.ts";
+export * from "./alerts.ts";
+export * from "./snapshot.ts";
+export * from "./simulator.ts";

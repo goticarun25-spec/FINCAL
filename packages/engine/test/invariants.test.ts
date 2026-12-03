@@ -89,9 +89,9 @@ function ledgerReplay(data: LedgerData, accountId: string, asOf: string): bigint
   return balance;
 }
 
-test("I1: el saldo real coincide con un libro mayor independiente (2,000 casos aleatorios)", () => {
+test("T6 · I1: el saldo real coincide con un libro mayor independiente (10,000 casos aleatorios)", () => {
   const random = rng(42);
-  for (let caseIndex = 0; caseIndex < 2_000; caseIndex += 1) {
+  for (let caseIndex = 0; caseIndex < 10_000; caseIndex += 1) {
     const data = generate(random);
     const asOf = randomDate(random);
     for (const account of data.accounts) {

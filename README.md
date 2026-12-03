@@ -4,7 +4,7 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 
 ## Estado
 
-**Fase 2: motor financiero.** Todavía no hay interfaz. La especificación aprobada es la versión 2.5 (Fase 1).
+**Fase 2: motor financiero, completa.** Todavía no hay interfaz. La especificación aprobada es la versión 2.5 (Fase 1).
 
 | Regla | Qué calcula | Estado |
 | --- | --- | --- |
@@ -17,8 +17,10 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 | R5 y R6 | Horizonte hasta el próximo sueldo, comprometido, disponible y faltante (A1, B1, B3) | Hecho |
 | R7 a R10 | Tarjetas: deuda, saldo a favor, crédito disponible, vencimientos, cuotas, pagos previstos y sin doble conteo | Hecho |
 | R16 | Préstamos: capital, cuotas con y sin desglose, conciliación | Hecho |
-| R14 (núcleo) | Ingresos y gastos del periodo, intereses, diferencias de conciliación (B2) | Hecho |
-| R11, R12 y resto de R14 | Alertas, simulador y vistas de análisis | Pendiente |
+| R14 | Ingresos y gastos, diferencias de conciliación (B2), % comprometido (L1), ahorro estimado, barras por mes y alcance de Análisis | Hecho |
+| R11 | Días críticos y de advertencia, faltante, sueldo no recibido, atrasos, acumulación, tarjetas, préstamos y conciliación | Hecho |
+| R12 | Simulador de compras y "¿cuándo podría?" | Hecho |
+| Coherencia (I11) | `computeSnapshot`: una sola llamada para Inicio, Calendario y Análisis | Hecho |
 
 ## Estructura
 
@@ -35,6 +37,7 @@ Requiere Node.js 22.18 o superior, que ejecuta TypeScript directamente.
 ```
 npm test            # todas las pruebas
 npm run typecheck   # revisión de tipos (requiere npm install)
+npm run coverage    # cobertura; falla si las líneas cubiertas bajan de 95 %
 ```
 
 ## Reglas del código

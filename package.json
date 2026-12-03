@@ -12,7 +12,8 @@
   ],
   "scripts": {
     "test": "node --test \"packages/*/test/**/*.test.ts\"",
-    "typecheck": "tsc -p packages/engine/tsconfig.json"
+    "typecheck": "tsc -p packages/engine/tsconfig.json",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"packages/engine/src/**\" --test-coverage-lines=95 \"packages/*/test/**/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "^22.18.0",

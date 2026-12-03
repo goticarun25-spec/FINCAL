@@ -249,12 +249,12 @@ export interface CardSchedule {
 }
 
 /**
- * R8 + R9: estados de cuenta y pagos previstos de una tarjeta, hasta `windowDays` días.
+ * R8 + R9: estados de cuenta y pagos previstos de una tarjeta (hasta `windowDays` días, si se indica).
  * Cuenta los cargos realizados y los futuros conocidos (cuotas, cargos recurrentes
  * pendientes, disposiciones programadas). Los pagos realizados se aplican del
  * vencimiento más antiguo al más reciente.
  */
-export function cardSchedule(card: CreditCard, data: CardData, today: CivilDate, windowDays = 366): CardSchedule {
+export function cardSchedule(card: CreditCard, data: CardData, today: CivilDate, windowDays?: number): CardSchedule {
   const summary = cardSummary(card, data, today);
   const mode = cardMode(card);
   const scheduledPayments = data.transfers.filter(
@@ -276,7 +276,8 @@ export function cardSchedule(card: CreditCard, data: CardData, today: CivilDate,
   }
 
   const dueDay = card.dueDay as number;
-  const limit = addDays(today, windowDays);
+  // Sin límite: todas las cuotas conocidas aparecen en SP (T19), aunque pasen de un año.
+  const limit = windowDays === undefined ? null : addDays(today, windowDays);
   const buckets = new Map<CivilDate, Minor>();
   const add = (due: CivilDate, amount: Minor): void => {
     buckets.set(due, (buckets.get(due) ?? 0n) + amount);
@@ -341,7 +342,7 @@ export function cardSchedule(card: CreditCard, data: CardData, today: CivilDate,
   let carriesBalance = false;
   let previousDue: CivilDate | null = null;
   for (const statement of statements) {
-    if (statement.dueDate > limit) break;
+    if (limit !== null && statement.dueDate > limit) break;
     const owed = statement.remaining + carry;
     carry = 0n;
     const scheduled = scheduledPayments
@@ -377,4 +378,9 @@ export function cardSchedule(card: CreditCard, data: CardData, today: CivilDate,
 
   const dueDates = statements.map((s) => s.dueDate).filter((date) => date >= today);
   return { mode, summary, undatedDebt: 0n, statements, projectedPayments, dueDates, carriesBalance };
+}
+
+/** M6: una tarjeta solo se archiva sin deuda ni saldo a favor. */
+export function canArchiveCard(card: CreditCard, data: CardData, today: CivilDate): boolean {
+  return cardSummary(card, data, today).balance === 0n;
 }

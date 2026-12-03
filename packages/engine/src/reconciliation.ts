@@ -77,3 +77,39 @@ export function needsInclusionQuestion(movement: Movement, adjustments: readonly
   const last = lastReconciliationDate(movement.accountId, adjustments);
   return last !== null && movement.doneDate <= last;
 }
+
+/**
+ * T9 · Editar o borrar un movimiento con fecha igual o anterior a la última conciliación,
+ * eligiendo "mantener el saldo conciliado": se registra una conciliación compensatoria en
+ * la fecha de esa conciliación, para que el saldo conciliado no cambie.
+ * Devuelve null si la edición no cambia el saldo en esa fecha.
+ */
+export function compensatingReconciliation(input: {
+  readonly id: string;
+  readonly account: Account;
+  /** Datos antes y después de la edición (sin la compensación). */
+  readonly before: Omit<LedgerData, "accounts">;
+  readonly after: Omit<LedgerData, "accounts">;
+  readonly movementName: string;
+}): BalanceAdjustment | null {
+  const date = lastReconciliationDate(input.account.id, input.after.adjustments);
+  if (date === null) return null;
+  const kept = realBalance(input.account, input.before, date);
+  const changed = realBalance(input.account, input.after, date);
+  if (kept === null || changed === null || kept === changed) return null;
+  return {
+    id: input.id,
+    targetKind: "account",
+    targetId: input.account.id,
+    date,
+    previous: changed,
+    next: kept,
+    delta: kept - changed,
+    reason: `Corrección de ${input.movementName}`,
+  };
+}
+
+/** M6: una cuenta solo se archiva con saldo cero (conciliado o transferido). */
+export function canArchiveAccount(account: Account, data: Omit<LedgerData, "accounts">, today: CivilDate): boolean {
+  return (realBalance(account, data, today) ?? 0n) === 0n;
+}
