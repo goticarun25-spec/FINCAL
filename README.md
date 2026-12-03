@@ -15,8 +15,10 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 | R2 y R3 | Fechas efectivas, atrasos y saldo proyectado confirmado | Hecho |
 | R4 | Reserva fija o por porcentaje (sin gratificación ni CTS) | Hecho |
 | R5 y R6 | Horizonte hasta el próximo sueldo, comprometido, disponible y faltante (A1, B1, B3) | Hecho |
-| R7 a R10, R16 | Tarjetas, doble conteo, transferencias y préstamos | Pendiente |
-| R11, R12, R14 | Alertas, simulador y análisis | Pendiente |
+| R7 a R10 | Tarjetas: deuda, saldo a favor, crédito disponible, vencimientos, cuotas, pagos previstos y sin doble conteo | Hecho |
+| R16 | Préstamos: capital, cuotas con y sin desglose, conciliación | Hecho |
+| R14 (núcleo) | Ingresos y gastos del periodo, intereses, diferencias de conciliación (B2) | Hecho |
+| R11, R12 y resto de R14 | Alertas, simulador y vistas de análisis | Pendiente |
 
 ## Estructura
 

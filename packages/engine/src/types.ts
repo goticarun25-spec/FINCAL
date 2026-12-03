@@ -16,6 +16,9 @@ export type IncomeClass = "ordinary" | "extraordinary";
 /** Por qué un movimiento no vuelve a mover el saldo (H3, A2). */
 export type IncludedIn = "opening" | "adjustment" | "reconciliation";
 
+/** Naturaleza de un cargo: compra, intereses o comisiones (gasto) o devolución (resta del gasto). */
+export type ChargeKind = "purchase" | "interest" | "fee" | "refund";
+
 export interface Account {
   readonly id: string;
   readonly currency: CurrencyCode;
@@ -33,9 +36,12 @@ export interface Movement {
   /** Siempre positivo; la dirección indica el signo. */
   readonly amount: Minor;
   readonly currency: CurrencyCode;
-  readonly source: "account" | "card";
+  /** Dónde impacta: una cuenta, una tarjeta (sube su deuda) o un préstamo (sube su capital). */
+  readonly source: "account" | "card" | "liability";
   readonly accountId?: string;
   readonly cardId?: string;
+  readonly liabilityId?: string;
+  readonly chargeKind?: ChargeKind;
   readonly dueDate: CivilDate;
   /** Fecha real en que se recibió o pagó. Obligatoria si status = "done". */
   readonly doneDate?: CivilDate;
@@ -68,6 +74,8 @@ export interface Transfer {
   readonly amountTo: Minor;
   readonly dueDate: CivilDate;
   readonly doneDate?: CivilDate;
+  /** Cuota de préstamo pagada sin desglose (R16): se trata como capital hasta conciliar. */
+  readonly undivided?: boolean;
 }
 
 /** Ajuste de deuda (P9) o conciliación (A2). Solo se insertan; nunca se editan. */
@@ -81,6 +89,8 @@ export interface BalanceAdjustment {
   readonly delta: Minor;
   readonly reason?: string;
   readonly compensatesMovementId?: string;
+  /** Vencimiento del estado de cuenta que corrige ("Corregir con la cifra del banco"). */
+  readonly statementDueDate?: CivilDate;
 }
 
 /** Datos que el motor necesita para calcular saldos de cuentas. */

@@ -41,6 +41,8 @@ export interface ExternalObligation {
   readonly amount: Minor;
   readonly dueDate: CivilDate;
   readonly currency: CurrencyCode;
+  /** Cuenta de origen. Si no es utilizable, no reduce el disponible; sin cuenta, sale de las utilizables. */
+  readonly fromAccountId?: string;
 }
 
 export interface ProjectionScope {
@@ -108,6 +110,10 @@ export function futureFlows(scope: ProjectionScope): Flow[] {
 
   for (const external of scope.externalObligations ?? []) {
     if (external.currency !== currency) continue;
+    // Una cuenta de pago no utilizable en la misma moneda no reduce el disponible. Si la cuenta
+    // es de otra moneda, la obligación se reserva en la moneda de la deuda, sin convertir (P6).
+    const payer = ledger.accounts.find((a) => a.id === external.fromAccountId);
+    if (payer && payer.currency === currency && !usable.has(payer.id)) continue;
     pushObligation({ id: external.id, amount: external.amount, dueDate: external.dueDate, source: "external" });
   }
 
