@@ -8,4 +8,5 @@ export * from "./ids.ts";
 export * from "./store.ts";
 export * from "./repository.ts";
 export * from "./sync.ts";
+export * from "./password.ts";
 // file-store.ts usa node:fs y se importa aparte (pruebas y herramientas en Node).
