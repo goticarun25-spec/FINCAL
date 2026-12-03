@@ -19,3 +19,4 @@ export * from "./analysis.ts";
 export * from "./alerts.ts";
 export * from "./snapshot.ts";
 export * from "./simulator.ts";
+export * from "./virtual.ts";

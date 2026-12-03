@@ -10,7 +10,7 @@ import { uuidv7 } from "../src/ids.ts";
 import { Repository } from "../src/repository.ts";
 import { MemoryStore } from "../src/store.ts";
 import { Synchronizer, type SyncTransport } from "../src/sync.ts";
-import { adminQuery, createUser, faulty, pgAvailable, psqlTransport, setupDatabase, type Fault } from "./pg.ts";
+import { adminExec, adminQuery, createUser, faulty, pgAvailable, psqlTransport, setupDatabase, type Fault } from "./pg.ts";
 
 const DB = "fincal_data_sync";
 const available = pgAvailable();
@@ -229,4 +229,19 @@ test("Convergencia: 3 dispositivos, 40 rondas al azar con fallas de red; todos t
   const unique = new Set(server.map((row) => row.id));
   assert.equal(unique.size, server.length, "ninguna fila duplicada en el servidor");
   assert.ok(ids.every((id) => unique.has(id)), "ningún gasto creado se perdió");
+});
+
+test("Cuenta eliminada desde otro dispositivo: el resto borra su base local al sincronizar", { skip }, async () => {
+  const user = newUser();
+  const phone = device(user, "telefono", psqlTransport(DB, user));
+  const laptop = device(user, "laptop", psqlTransport(DB, user));
+  await phone.repo.upsert("accounts", uuidv7(), ACCOUNT);
+  await phone.sync.sync();
+  await laptop.sync.sync();
+  assert.equal(laptop.repo.list("accounts").length, 1);
+  // El teléfono pide la eliminación y la Edge Function borra el usuario de auth.users.
+  adminExec(DB, `delete from auth.users where id = '${user}';`);
+  const report = await laptop.sync.sync();
+  assert.equal(report.accountDeleted, true);
+  assert.throws(() => laptop.repo.list("accounts"), /borrada/, "la base local de la laptop ya no existe");
 });

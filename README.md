@@ -29,7 +29,7 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 | 3.1 | Esquema de 20 tablas, restricciones, RLS por usuario, triggers de pertenencia y moneda, alta de usuario, E3 y M6 con saldos en SQL iguales al motor | Hecho |
 | 3.2 | `sync_push` y `sync_pull`: idempotencia por `op_id`, revisiones y reglas de conflicto | Hecho |
 | 3.3 | Cliente sin conexión: base por usuario, `outbox`, reloj HLC y sincronizador (`packages/data`). Las bases de IndexedDB y SQLite cifrado se conectan en las fases 4 y 9 y deben pasar las mismas pruebas | Hecho |
-| 3.4 | Recurrencias más allá de 12 meses (M2), exportación y eliminación de cuenta | Pendiente |
+| 3.4 | Recurrencias en memoria más allá de 12 meses (M2), exportación de datos (ZIP con JSON y CSV) y eliminación de la cuenta (Edge Functions) | Hecho |
 | 3.5 | Proyecto Supabase real y Auth (correo, Google, Apple, doble factor) | Pendiente |
 
 ## Estructura

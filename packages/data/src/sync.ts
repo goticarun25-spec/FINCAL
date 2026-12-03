@@ -49,6 +49,12 @@ export interface SyncTransport {
 /** Fallo de red o del servidor: se reintenta con espera creciente. */
 export class NetworkError extends Error {}
 
+/**
+ * La cuenta fue eliminada (o está por eliminarse) desde otro dispositivo: el servidor responde
+ * FC404. El dispositivo borra su base local (sección 7, "Multiusuario en el dispositivo").
+ */
+export class AccountDeletedError extends Error {}
+
 export interface SyncReport {
   readonly pushed: number;
   readonly rejected: number;
@@ -56,6 +62,8 @@ export interface SyncReport {
   /** Operaciones que esperan su próximo reintento. */
   readonly waiting: number;
   readonly error?: string;
+  /** La cuenta ya no existe: la base local fue borrada. La app vuelve a la pantalla de inicio. */
+  readonly accountDeleted?: boolean;
 }
 
 /** Espera antes del reintento n: 2 s, 4 s, 8 s… hasta 5 minutos. */
@@ -88,6 +96,16 @@ export class Synchronizer {
   }
 
   private async run(): Promise<SyncReport> {
+    try {
+      return await this.runSteps();
+    } catch (error) {
+      if (!(error instanceof AccountDeletedError)) throw error;
+      await this.repo.store.destroy();
+      return { pushed: 0, rejected: 0, pulled: 0, waiting: 0, accountDeleted: true, error: error.message };
+    }
+  }
+
+  private async runSteps(): Promise<SyncReport> {
     let pushed = 0;
     let rejected = 0;
     try {
@@ -99,6 +117,7 @@ export class Synchronizer {
         try {
           results = await this.transport.push(batch.map(toWire));
         } catch (error) {
+          if (error instanceof AccountDeletedError) throw error;
           await this.deferBatch(batch, error);
           return { pushed, rejected, pulled: 0, waiting: this.repo.pendingCount(), error: message(error) };
         }
@@ -131,6 +150,7 @@ export class Synchronizer {
         try {
           page = await this.transport.pull(since, this.options.pageSize ?? 500);
         } catch (error) {
+          if (error instanceof AccountDeletedError) throw error;
           return { pushed, rejected, pulled, waiting: this.repo.pendingCount(), error: message(error) };
         }
         await this.repo.store.write((draft) => {
@@ -143,6 +163,7 @@ export class Synchronizer {
       }
       return { pushed, rejected, pulled, waiting: this.repo.pendingCount() };
     } catch (error) {
+      if (error instanceof AccountDeletedError) throw error;
       return { pushed, rejected, pulled: 0, waiting: this.repo.pendingCount(), error: message(error) };
     }
   }
@@ -229,7 +250,10 @@ export function supabaseTransport(client: RpcClient): SyncTransport {
     } catch (error) {
       throw new NetworkError(message(error));
     }
-    if (response.error) throw new NetworkError(response.error.message);
+    if (response.error) {
+      if (response.error.code === "FC404") throw new AccountDeletedError(response.error.message);
+      throw new NetworkError(response.error.message);
+    }
     return response.data as T;
   };
   return {

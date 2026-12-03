@@ -169,7 +169,7 @@ export function whenCould(
     const date = addDays(today, offset);
     const prepared = withPurchase(data, options, { ...purchase, date }, today);
     if (prepared.creditAvailable !== undefined && purchase.amount > prepared.creditAvailable) return { date: null, conditional };
-    const inputs = projectionInputs(prepared.data, today, prepared.currency, prepared.options);
+    const inputs = projectionInputs(prepared.data, today, prepared.currency, prepared.options, addDays(date, WINDOW_DAYS));
     const q = inputs.reserve.amount;
     const scope = { ledger: inputs.ledger, currency: prepared.currency, today, externalObligations: inputs.externalObligations };
     const window = projectedSeries(scope, offset + WINDOW_DAYS).slice(offset);

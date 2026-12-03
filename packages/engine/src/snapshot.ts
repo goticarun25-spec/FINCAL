@@ -30,6 +30,7 @@ import { loanSummary, needsLoanReconciliation, type Liability, type LoanSummary 
 import { minMinor, type Minor } from "./money.ts";
 import { futureFlows, projectedSeries, type ExternalObligation, type Flow, type ProjectionPoint } from "./projection.ts";
 import { computeReserve, type ReserveConfig, type ReserveResult } from "./reserve.ts";
+import { virtualOccurrences, type RecurringTemplate } from "./virtual.ts";
 import type { Account, LedgerData } from "./types.ts";
 
 /** Todos los datos del usuario que usa el motor. */
@@ -38,6 +39,8 @@ export interface EngineData extends LedgerData {
   readonly plans: readonly InstallmentPlan[];
   readonly statements?: readonly StatementInfo[];
   readonly liabilities: readonly Liability[];
+  /** Reglas recurrentes, para calcular en memoria las ocurrencias no guardadas (R13, M2). */
+  readonly recurring?: readonly RecurringTemplate[];
 }
 
 export interface SnapshotOptions {
@@ -194,7 +197,20 @@ function latestRate(rates: readonly ExchangeRate[], from: CurrencyCode, to: Curr
 }
 
 /** Entradas de la proyección de una moneda: pagos previstos de tarjetas, deuda sin fecha y reserva. */
-export function projectionInputs(data: EngineData, today: CivilDate, currency: CurrencyCode, options: SnapshotOptions) {
+export function projectionInputs(
+  source: EngineData,
+  today: CivilDate,
+  currency: CurrencyCode,
+  options: SnapshotOptions,
+  until: CivilDate = addDays(today, WINDOW_DAYS),
+) {
+  // M2: ocurrencias recurrentes que no están guardadas, calculadas en memoria hasta `until`.
+  const virtual = virtualOccurrences({ templates: source.recurring ?? [], stored: source.movements, today, until });
+  const data: EngineData = {
+    ...source,
+    movements: [...source.movements, ...virtual.movements],
+    transfers: [...source.transfers, ...virtual.transfers],
+  };
   const ledger: LedgerData = { accounts: data.accounts, movements: data.movements, transfers: data.transfers, adjustments: data.adjustments };
   const cardData = cardDataOf(data);
   const cards: CardView[] = data.cards
@@ -211,11 +227,15 @@ export function projectionInputs(data: EngineData, today: CivilDate, currency: C
     today,
     userSince: options.userSince,
   });
-  return { ledger, cards, externalObligations, undatedDebt, cardDueDates, reserve };
+  return { ledger, cards, externalObligations, undatedDebt, cardDueDates, reserve, data };
 }
 
-function currencySnapshot(data: EngineData, today: CivilDate, currency: CurrencyCode, options: SnapshotOptions): CurrencySnapshot {
-  const { ledger, cards, externalObligations, undatedDebt, cardDueDates, reserve } = projectionInputs(data, today, currency, options);
+function currencySnapshot(source: EngineData, today: CivilDate, currency: CurrencyCode, options: SnapshotOptions): CurrencySnapshot {
+  const calendarFrom = options.calendarFrom ?? `${today.slice(0, 7)}-01`;
+  const calendarTo = options.calendarTo ?? addDays(today, WINDOW_DAYS);
+  const seriesEnd = maxDate(addDays(today, WINDOW_DAYS), maxDate(calendarTo, endOfMonth(today)));
+  const inputs = projectionInputs(source, today, currency, options, seriesEnd);
+  const { ledger, cards, externalObligations, undatedDebt, cardDueDates, reserve, data } = inputs;
   const scope = { ledger, currency, today, externalObligations };
   const available = computeAvailable({
     ...scope,
@@ -225,9 +245,6 @@ function currencySnapshot(data: EngineData, today: CivilDate, currency: Currency
     cardDueDates,
   });
 
-  const calendarFrom = options.calendarFrom ?? `${today.slice(0, 7)}-01`;
-  const calendarTo = options.calendarTo ?? addDays(today, WINDOW_DAYS);
-  const seriesEnd = maxDate(addDays(today, WINDOW_DAYS), maxDate(calendarTo, endOfMonth(today)));
   const fullSeries = projectedSeries(scope, daysBetween(today, seriesEnd));
   const series = fullSeries.slice(0, WINDOW_DAYS + 1);
   const flows = futureFlows(scope);

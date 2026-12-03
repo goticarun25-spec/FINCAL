@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { NetworkError, type PullPage, type PushResult, type SyncTransport, type WireOp } from "../src/sync.ts";
+import { AccountDeletedError, NetworkError, type PullPage, type PushResult, type SyncTransport, type WireOp } from "../src/sync.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 
@@ -36,6 +36,11 @@ export function createUser(db: string, userId: string): void {
   psql(db, `insert into auth.users (id, email) values ('${userId}', '${userId}@prueba.pe') on conflict do nothing;`);
 }
 
+/** Ejecuta SQL como administrador (sin RLS): lo que hacen las Edge Functions con la llave de servicio. */
+export function adminExec(db: string, sql: string): void {
+  psql(db, sql);
+}
+
 /** Consulta como administrador (sin RLS), para verificar el estado del servidor. */
 export function adminQuery<T>(db: string, sql: string): T {
   const out = psql(db, `select coalesce(jsonb_agg(q), '[]')::text from (${sql}) q;`).trim();
@@ -54,7 +59,9 @@ export function psqlTransport(db: string, userId: string): SyncTransport {
     try {
       out = psql(db, asUser(userId, call));
     } catch (error) {
-      throw new NetworkError((error as Error).message);
+      const text = (error as Error).message;
+      if (text.includes("Cuenta eliminada")) throw new AccountDeletedError(text);
+      throw new NetworkError(text);
     }
     return JSON.parse(out.trim().split("\n").at(-1) ?? "null") as T;
   };
@@ -66,6 +73,11 @@ export function psqlTransport(db: string, userId: string): SyncTransport {
       return run<PullPage>(`public.sync_pull(${since}, ${pageSize})`);
     },
   };
+}
+
+/** Llama a una función de la base como el usuario (rol authenticated, con su token). */
+export function rpcAsUser<T>(db: string, userId: string, call: string): T {
+  return JSON.parse(psql(db, asUser(userId, call)).trim().split("\n").at(-1) ?? "null") as T;
 }
 
 export type Fault = "none" | "offline" | "lose-push-response" | "lose-pull-response";
