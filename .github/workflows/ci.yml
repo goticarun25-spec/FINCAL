@@ -19,6 +19,20 @@ jobs:
       - name: Pruebas del motor y cobertura (mínimo 95 %)
         run: npm run coverage
 
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+      - name: Revisar tipos de la app
+        run: npx tsc -p apps/app/tsconfig.json
+      - name: Compilar la app web
+        run: npm run build:app
+
   base-de-datos:
     runs-on: ubuntu-latest
     services:
