@@ -4,7 +4,7 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 
 ## Estado
 
-**Fase 2: motor financiero, completa.** Todavía no hay interfaz. La especificación aprobada es la versión 2.6 (Fase 1).
+**Fase 2: motor financiero, aceptada. Fase 3: backend multiusuario, en curso.** Todavía no hay interfaz. La especificación aprobada es la versión 2.6 (Fase 1).
 
 | Regla | Qué calcula | Estado |
 | --- | --- | --- |
@@ -22,10 +22,22 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 | R12 | Simulador de compras y "¿cuándo podría?" | Hecho |
 | Coherencia (I11) | `computeSnapshot`: una sola llamada para Inicio, Calendario y Análisis | Hecho |
 
+### Fase 3
+
+| Paso | Qué incluye | Estado |
+| --- | --- | --- |
+| 3.1 | Esquema de 20 tablas, restricciones, RLS por usuario, triggers de pertenencia y moneda, alta de usuario, E3 y M6 con saldos en SQL iguales al motor | Hecho |
+| 3.2 | `sync_push` y `sync_pull`: idempotencia por `op_id`, revisiones y reglas de conflicto | Pendiente |
+| 3.3 | Cliente sin conexión: base por usuario, `outbox` y sincronizador | Pendiente |
+| 3.4 | Recurrencias más allá de 12 meses (M2), exportación y eliminación de cuenta | Pendiente |
+| 3.5 | Proyecto Supabase real y Auth (correo, Google, Apple, doble factor) | Pendiente |
+
 ## Estructura
 
 ```
 packages/engine/   Motor financiero: funciones puras, sin dependencias
+supabase/          Migraciones SQL, RLS y pruebas de la base (tests/run.sh)
+docs/              Especificación y auditorías aprobadas
   src/             Código fuente
   test/            Pruebas (node:test) e invariantes con datos aleatorios
 ```
@@ -39,6 +51,7 @@ npm test            # todas las pruebas
 npm run typecheck   # revisión de tipos (requiere npm install)
 npm run coverage    # cobertura; falla si las líneas cubiertas bajan de 95 %
 npm run acceptance  # evidencia de la auditoría de aceptación (escenario, esperado, obtenido)
+npm run test:db     # migraciones, aislamiento entre usuarios y paridad de saldos (requiere PostgreSQL 15+)
 ```
 
 ## Reglas del código

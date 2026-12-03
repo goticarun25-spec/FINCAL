@@ -14,7 +14,8 @@
     "test": "node --test \"packages/*/test/**/*.test.ts\"",
     "typecheck": "tsc -p packages/engine/tsconfig.json",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"packages/engine/src/**\" --test-coverage-lines=95 \"packages/*/test/**/*.test.ts\"",
-    "acceptance": "node scripts/acceptance-report.ts"
+    "acceptance": "node scripts/acceptance-report.ts",
+    "test:db": "supabase/tests/run.sh"
   },
   "devDependencies": {
     "@types/node": "^22.18.0",
