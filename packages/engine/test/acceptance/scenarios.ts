@@ -278,6 +278,30 @@ const a1: Scenario[] = [
     },
     run: () => reserveProperty(2_000),
   },
+  {
+    id: "A1-11",
+    area: "A1",
+    title: "M1: aviso anticipado si el sueldo no llega (caso H1)",
+    inputs: ["El caso de A1-01, visto el 2 ene", "Variante: saldo S/ 9,000, que alcanza sin el sueldo"],
+    expected: {
+      Aviso: "Si el sueldo del 30 ene no llega, faltarán S/ 800 el 2027-02-05",
+      "Disponible D (no cambia)": "S/ 850",
+      "Aviso con saldo S/ 9,000": "ninguno",
+    },
+    run: () => {
+      const options = { baseCurrency: "PEN" as const, reserve: { mode: "fixed" as const, amount: S(350) }, userSince: "2026-01-01", primaryIncomeRuleIds: ["sueldo"] };
+      const withData = (data: LedgerData) => computeSnapshot({ ...data, cards: [], plans: [], liabilities: [] }, "2027-01-02", options).byCurrency.PEN;
+      const snap = withData(h1Ledger());
+      const alert = snap?.alerts.find((a) => a.kind === "primary-income-at-risk");
+      const rich = h1Ledger();
+      const richSnap = withData({ ...rich, accounts: [account("corriente", S(9_000), { openingDate: "2027-01-01" })] });
+      return {
+        Aviso: alert ? `Si el sueldo del 30 ene no llega, faltarán ${soles(alert.amount ?? 0n)} el ${alert.date}` : "ninguno",
+        "Disponible D (no cambia)": soles(snap?.available.available ?? 0n),
+        "Aviso con saldo S/ 9,000": richSnap?.alerts.some((a) => a.kind === "primary-income-at-risk") ? "sí" : "ninguno",
+      };
+    },
+  },
 ];
 
 function reserveProperty(cases: number): Record<string, string> {

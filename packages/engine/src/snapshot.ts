@@ -235,7 +235,17 @@ function currencySnapshot(data: EngineData, today: CivilDate, currency: Currency
   const endOfMonthProjection = valueOn.get(endOfMonth(today)) as Minor;
 
   const liabilities = data.liabilities.filter((l) => l.currency === currency);
-  const alerts = computeAlerts({ ledger, currency, today, series, flows, available, cards, liabilities });
+  const alerts = computeAlerts({
+    ledger,
+    currency,
+    today,
+    series,
+    flows,
+    available,
+    cards,
+    liabilities,
+    primaryIncomeRuleIds: options.primaryIncomeRuleIds,
+  });
   const riskOn = new Map(alerts.riskDays.map((day) => [day.date, day.level] as const));
 
   // Análisis del mes en curso, con el alcance elegido (T31: no cambia Inicio ni Calendario).

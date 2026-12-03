@@ -27,6 +27,8 @@ export type AlertKind =
   | "shortfall"
   | "primary-income-missing"
   | "primary-income-expected-today"
+  /** M1: aviso anticipado — si el próximo ingreso principal no llega, el saldo quedaría negativo. */
+  | "primary-income-at-risk"
   | "overdue-expense"
   | "overdue-income"
   | "accumulation"
@@ -71,6 +73,8 @@ export interface AlertsInput {
   readonly available: AvailableResult;
   readonly cards?: readonly { readonly card: CreditCard; readonly schedule: CardSchedule }[];
   readonly liabilities?: readonly Liability[];
+  /** Reglas del ingreso principal, para el aviso anticipado M1. */
+  readonly primaryIncomeRuleIds?: readonly string[];
 }
 
 export interface AlertsResult {
@@ -154,7 +158,28 @@ export function computeAlerts(input: AlertsInput): AlertsResult {
     alerts.push({ kind: "primary-income-expected-today", severity: "info", date: today, causes: [] });
   }
 
-  // R2: gastos atrasados (M1) y cobros atrasados (D5).
+  // M1 (aprobado el 3 dic 2026): aviso anticipado. Si la próxima ocurrencia del ingreso principal
+  // no llegara, ¿qué día quedaría negativo el saldo? Se resta ese ingreso de SP desde su fecha y se
+  // avisa el primer día con SP < 0. Es informativo: D y F no cambian.
+  const primary = new Set(input.primaryIncomeRuleIds ?? []);
+  const nextPrimary = input.flows.find(
+    (flow) => flow.kind === "income" && flow.recurringRuleId !== undefined && primary.has(flow.recurringRuleId),
+  );
+  if (nextPrimary) {
+    const atRisk = window.find((point) => point.date >= nextPrimary.effectiveDate && point.value - nextPrimary.amount < 0n);
+    if (atRisk && atRisk.value >= 0n) {
+      alerts.push({
+        kind: "primary-income-at-risk",
+        severity: "info",
+        date: atRisk.date,
+        amount: nextPrimary.amount - atRisk.value,
+        projected: atRisk.value - nextPrimary.amount,
+        causes: [nextPrimary.id, ...obligations.filter((flow) => flow.effectiveDate === atRisk.date).map((flow) => flow.id)],
+      });
+    }
+  }
+
+  // R2: gastos atrasados (hallazgo M1 de la v2.3) y cobros atrasados (D5).
   for (const flow of obligations) {
     if (!flow.overdue) continue;
     alerts.push({ kind: "overdue-expense", severity: "warning", date: flow.dueDate, amount: flow.amount, causes: [flow.id] });
