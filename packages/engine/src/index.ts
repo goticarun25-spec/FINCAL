@@ -10,3 +10,6 @@ export * from "./types.ts";
 export * from "./balance.ts";
 export * from "./reconciliation.ts";
 export * from "./recurrence.ts";
+export * from "./projection.ts";
+export * from "./reserve.ts";
+export * from "./available.ts";

@@ -12,7 +12,9 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 | R1 | Saldo real de cada cuenta y saldo utilizable | Hecho |
 | R17 | Conciliación de cuentas | Hecho |
 | R13 | Fechas de las recurrencias | Hecho |
-| R3 a R6 | Saldo proyectado confirmado, reserva, horizonte y disponible | Pendiente |
+| R2 y R3 | Fechas efectivas, atrasos y saldo proyectado confirmado | Hecho |
+| R4 | Reserva fija o por porcentaje (sin gratificación ni CTS) | Hecho |
+| R5 y R6 | Horizonte hasta el próximo sueldo, comprometido, disponible y faltante (A1, B1, B3) | Hecho |
 | R7 a R10, R16 | Tarjetas, doble conteo, transferencias y préstamos | Pendiente |
 | R11, R12, R14 | Alertas, simulador y análisis | Pendiente |
 
