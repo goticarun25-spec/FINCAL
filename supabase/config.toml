@@ -1,0 +1,30 @@
+# Configuración del proyecto Supabase de FINCAL para la CLI (`supabase link`, `supabase db push`).
+# Los ajustes de [auth] valen para el entorno local; en el proyecto en la nube se configuran en el
+# panel (ver docs/supabase.md) con los mismos valores.
+project_id = "fincal"
+
+[api]
+schemas = ["public"]
+max_rows = 1000
+
+[db]
+major_version = 15
+
+[auth]
+site_url = "http://localhost:5173"
+enable_signup = true
+minimum_password_length = 10
+
+[auth.email]
+enabled = true
+enable_confirmations = true
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[functions.export-data]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true

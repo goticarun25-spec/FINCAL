@@ -44,9 +44,33 @@ jobs:
         run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
       - name: Aplicar migraciones
         if: steps.check.outputs.configured == 'true'
-        run: supabase db push
+        # Las máquinas de GitHub no tienen IPv6: se conecta por el Session pooler (IPv4, región sa-east-1).
+        # La contraseña sale del secreto y se codifica para la URL; nunca aparece en el registro.
+        run: |
+          CLAVE=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"],safe=""))')
+          echo "::add-mask::$CLAVE"
+          for HOST in aws-1-sa-east-1.pooler.supabase.com; do
+            DB_URL="postgresql://postgres.${SUPABASE_PROJECT_ID}:${CLAVE}@${HOST}:5432/postgres"
+            echo "::add-mask::$DB_URL"
+            echo "Probando $HOST"
+            if supabase db push --db-url "$DB_URL" --yes; then
+              echo "DB_URL=$DB_URL" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          exit 1
       - name: Desplegar Edge Functions
         if: steps.check.outputs.configured == 'true'
         run: |
-          supabase functions deploy export-data --project-ref "$SUPABASE_PROJECT_ID"
-          supabase functions deploy delete-account --project-ref "$SUPABASE_PROJECT_ID"
+          supabase functions deploy export-data --project-ref "$SUPABASE_PROJECT_ID" --yes
+          supabase functions deploy delete-account --project-ref "$SUPABASE_PROJECT_ID" --yes
+      - name: Migraciones aplicadas en la nube
+        if: steps.check.outputs.configured == 'true'
+        run: supabase migration list --db-url "$DB_URL"
+      - name: Verificar el proyecto desplegado
+        if: steps.check.outputs.configured == 'true'
+        env:
+          # Datos públicos: la app los lleva visibles. Las llaves secretas nunca van aquí.
+          SUPABASE_URL: https://qhqyxjnaonipiuqperfr.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_TRwPEmPcD2xHbr12YBm-eg_oVkIQVHD
+        run: bash scripts/verificar-nube.sh

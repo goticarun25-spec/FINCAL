@@ -13,6 +13,7 @@ import { cardDebtAdjustment, cardSchedule, cardSummary, type CardData, type Cred
 import { addDays } from "../../src/dates.ts";
 import { loanCapital, loanSummary, reconcileLoan, type Liability } from "../../src/loans.ts";
 import { toDecimalString, type Minor } from "../../src/money.ts";
+import type { RecurringTemplate } from "../../src/virtual.ts";
 import { minimumPoint, projectedSeries } from "../../src/projection.ts";
 import { compensatingReconciliation, reconcileAccount, reverseReconciliation } from "../../src/reconciliation.ts";
 import { simulatePurchase } from "../../src/simulator.ts";
@@ -760,6 +761,44 @@ const longTerm: Scenario[] = [
         "Alertas críticas (ventana de 92 días)": String(snap?.alerts.filter((a) => a.kind === "critical").length ?? -1),
         "Saldo proyectado el 2 abr 2027": soles(snap?.days.find((d) => d.date === "2027-04-02")?.closing ?? 0n),
         "Disponible hoy": soles(snap?.available.available ?? 0n),
+      };
+    },
+  },
+  {
+    id: "LP-04",
+    area: "Largo plazo",
+    title: "M2: un préstamo a 36 cuotas aparece completo aunque solo se guarden 12 meses",
+    inputs: ["Cuenta S/ 50,000; préstamo con cuota de S/ 470 (420 + 45 + 5) del 3 ene 2027 al 3 dic 2029", "Solo están guardadas las 12 cuotas de 2027; el resto lo calcula el motor"],
+    expected: { "Cuotas en el calendario": "36", "Última cuota": "2029-12-03", "Saldo el 31 dic 2029": "S/ 33,080 (50,000 − 36 × 470)" },
+    run: () => {
+      const rule: RecurringTemplate = {
+        id: "cuota",
+        rule: { frequency: "monthly", interval: 1, startDate: "2027-01-03", endDate: "2029-12-03", weekendPolicy: "keep", status: "active" },
+        direction: "expense", amount: S(470), currency: "PEN", source: "account", accountId: "corriente", initialStatus: "pending",
+        loan: { liabilityId: "auto", principal: S(420), interest: S(45), fee: S(5) },
+        generatedUntil: "2027-12-03",
+      };
+      const movements: Movement[] = [];
+      const transfers: Transfer[] = [];
+      for (let m = 1; m <= 12; m += 1) {
+        const date = `2027-${String(m).padStart(2, "0")}-03`;
+        transfers.push({ id: `k${m}`, kind: "loan_principal", status: "pending", fromAccountId: "corriente", toLiabilityId: "auto", amountFrom: S(420), amountTo: S(420), dueDate: date });
+        movements.push({ ...pendingExpense(`i${m}`, S(45), date, { liabilityId: "auto", chargeKind: "interest" }), recurringRuleId: "cuota", occurrenceDate: date });
+        movements.push({ ...pendingExpense(`c${m}`, S(5), date, { liabilityId: "auto", chargeKind: "fee" }), recurringRuleId: "cuota", occurrenceDate: date });
+      }
+      const data = engine({
+        accounts: [account("corriente", S(50_000), { openingDate: "2026-12-01" })],
+        movements,
+        transfers,
+        liabilities: [{ id: "auto", name: "Auto", currency: "PEN", principal: S(15_120), receivedDate: "2026-12-01", accountId: "corriente", status: "active" }],
+        recurring: [rule],
+      });
+      const snap = computeSnapshot(data, "2026-12-03", { ...snapshotOptions, calendarTo: "2029-12-31" }).byCurrency.PEN;
+      const days = (snap?.days ?? []).filter((d) => d.outflows === S(470));
+      return {
+        "Cuotas en el calendario": String(days.length),
+        "Última cuota": days.at(-1)?.date ?? "",
+        "Saldo el 31 dic 2029": `${soles(snap?.days.at(-1)?.closing ?? 0n)} (50,000 − 36 × 470)`,
       };
     },
   },

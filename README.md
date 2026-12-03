@@ -4,7 +4,7 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 
 ## Estado
 
-**Fase 2: motor financiero, completa.** Todavía no hay interfaz. La especificación aprobada es la versión 2.6 (Fase 1).
+**Fase 2: motor financiero, aceptada. Fase 3: backend multiusuario, terminada y pendiente de aprobación.** Todavía no hay interfaz. La especificación aprobada es la versión 2.6 (Fase 1).
 
 | Regla | Qué calcula | Estado |
 | --- | --- | --- |
@@ -22,10 +22,23 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 | R12 | Simulador de compras y "¿cuándo podría?" | Hecho |
 | Coherencia (I11) | `computeSnapshot`: una sola llamada para Inicio, Calendario y Análisis | Hecho |
 
+### Fase 3
+
+| Paso | Qué incluye | Estado |
+| --- | --- | --- |
+| 3.1 | Esquema de 20 tablas, restricciones, RLS por usuario, triggers de pertenencia y moneda, alta de usuario, E3 y M6 con saldos en SQL iguales al motor | Hecho |
+| 3.2 | `sync_push` y `sync_pull`: idempotencia por `op_id`, revisiones y reglas de conflicto | Hecho |
+| 3.3 | Cliente sin conexión: base por usuario, `outbox`, reloj HLC y sincronizador (`packages/data`). Las bases de IndexedDB y SQLite cifrado se conectan en las fases 4 y 9 y deben pasar las mismas pruebas | Hecho |
+| 3.4 | Recurrencias en memoria más allá de 12 meses (M2), exportación de datos (ZIP con JSON y CSV) y eliminación de la cuenta (Edge Functions) | Hecho |
+| 3.5 | Proyecto Supabase real (sa-east-1) con despliegue y verificación automáticos; Auth con correo propio, Google, doble factor (TOTP) y CAPTCHA (Turnstile). Apple pasa a la etapa D (E5) | Hecho |
+
 ## Estructura
 
 ```
 packages/engine/   Motor financiero: funciones puras, sin dependencias
+packages/data/     Base local, cola de cambios (outbox) y sincronizador
+supabase/          Migraciones SQL, RLS y pruebas de la base (tests/run.sh)
+docs/              Especificación y auditorías aprobadas
   src/             Código fuente
   test/            Pruebas (node:test) e invariantes con datos aleatorios
 ```
@@ -39,6 +52,8 @@ npm test            # todas las pruebas
 npm run typecheck   # revisión de tipos (requiere npm install)
 npm run coverage    # cobertura; falla si las líneas cubiertas bajan de 95 %
 npm run acceptance  # evidencia de la auditoría de aceptación (escenario, esperado, obtenido)
+npm run test:db     # migraciones, aislamiento entre usuarios y paridad de saldos (requiere PostgreSQL 15+)
+npm run test:data   # sincronización de punta a punta, cierres forzados y reinicios (requiere PostgreSQL)
 ```
 
 ## Reglas del código

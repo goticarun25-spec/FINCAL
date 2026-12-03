@@ -1,0 +1,10 @@
+{
+  "name": "@fincal/data",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Repositorio local, cola de sincronización (outbox) y sincronizador de FINCAL",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
