@@ -4,7 +4,7 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 
 ## Estado
 
-**Fase 2: motor financiero, aceptada. Fase 3: backend multiusuario, en curso.** Todavía no hay interfaz. La especificación aprobada es la versión 2.6 (Fase 1).
+**Fase 2: motor financiero, aceptada. Fase 3: backend multiusuario, terminada y pendiente de aprobación.** Todavía no hay interfaz. La especificación aprobada es la versión 2.6 (Fase 1).
 
 | Regla | Qué calcula | Estado |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ Calendario financiero inteligente para web, Android e iOS. Responde tres pregunt
 | 3.2 | `sync_push` y `sync_pull`: idempotencia por `op_id`, revisiones y reglas de conflicto | Hecho |
 | 3.3 | Cliente sin conexión: base por usuario, `outbox`, reloj HLC y sincronizador (`packages/data`). Las bases de IndexedDB y SQLite cifrado se conectan en las fases 4 y 9 y deben pasar las mismas pruebas | Hecho |
 | 3.4 | Recurrencias en memoria más allá de 12 meses (M2), exportación de datos (ZIP con JSON y CSV) y eliminación de la cuenta (Edge Functions) | Hecho |
-| 3.5 | Proyecto Supabase real y Auth (correo, Google, Apple, doble factor) | Pendiente |
+| 3.5 | Proyecto Supabase real (sa-east-1) con despliegue y verificación automáticos; Auth con correo propio, Google, doble factor (TOTP) y CAPTCHA (Turnstile). Apple pasa a la etapa D (E5) | Hecho |
 
 ## Estructura
 
