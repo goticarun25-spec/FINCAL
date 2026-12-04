@@ -8,7 +8,7 @@ import { abrirDemo, irA, patron } from "./apoyo.ts";
 async function abrirCuentas(page: import("@playwright/test").Page, isMobile: boolean) {
   if (isMobile) {
     await page.getByRole("link", { name: /ajustes, cuentas y tarjetas/i }).first().click();
-    await page.getByRole("link", { name: "Cuentas" }).click();
+    await page.getByRole("link", { name: "Cuentas" }).filter({ visible: true }).first().click();
   } else {
     await irA(page, "Cuentas");
   }
