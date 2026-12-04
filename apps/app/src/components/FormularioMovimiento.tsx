@@ -184,6 +184,10 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
     ? (plan ? dueForInstallment(tarjetaMotor, fechaSel, 1) : dueForCharge(tarjetaMotor, fechaSel)) : null;
   const partes = plan ? splitInstallments(plan.total, plan.count) : null;
 
+  const copiaPlan = (pl: Record<string, unknown>, movimientoId: string) => ({
+    card_id: String(pl.card_id), purchase_movement_id: movimientoId, n_installments: Number(pl.n_installments),
+    principal_minor: Number(pl.principal_minor), total_minor: Number(pl.total_minor),
+  });
   /** Guarda, cambia o quita el plan de cuotas de una compra. Devuelve cómo deshacerlo. */
   const guardarPlan = async (movimientoId: string): Promise<() => Promise<void>> => {
     if (!fuente) return async () => {};
@@ -193,13 +197,13 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
       const campos = { card_id: plan.cardId, purchase_movement_id: movimientoId, n_installments: plan.count, principal_minor: Number(plan.principal), total_minor: Number(plan.total) };
       await fuente.upsert("card_installment_plans", id, campos);
       return async () => {
-        if (previo) await fuente.upsert("card_installment_plans", id, { card_id: previo.card_id, purchase_movement_id: movimientoId, n_installments: previo.n_installments, principal_minor: previo.principal_minor, total_minor: previo.total_minor });
+        if (previo) await fuente.upsert("card_installment_plans", id, copiaPlan(previo, movimientoId));
         else await fuente.remove("card_installment_plans", id);
       };
     }
     if (previo) {
       await fuente.remove("card_installment_plans", previo.id);
-      return async () => { await fuente.upsert("card_installment_plans", previo.id, { card_id: previo.card_id, purchase_movement_id: movimientoId, n_installments: previo.n_installments, principal_minor: previo.principal_minor, total_minor: previo.total_minor }); };
+      return async () => { await fuente.upsert("card_installment_plans", previo.id, copiaPlan(previo, movimientoId)); };
     }
     return async () => {};
   };
