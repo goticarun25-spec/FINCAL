@@ -165,6 +165,7 @@ export function toAdjustment(r: Row): BalanceAdjustment {
     delta: minor(r.delta_minor),
     reason: str(r.reason),
     compensatesMovementId: str(r.compensates_movement_id),
+    statementDueDate: date(r.statement_due_date),
   } as BalanceAdjustment);
 }
 

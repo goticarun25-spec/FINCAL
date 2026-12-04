@@ -131,3 +131,64 @@ test("compra en cuotas con la pregunta H3, y una compra que ya estaba en la deud
   if (isMobile) await page.getByRole("button", { name: /Tarjeta principal/ }).first().click();
   await expect(page.getByRole("region", { name: "Últimos cargos" }).filter({ visible: true }).first()).toContainText("ya estaba en la deuda");
 });
+
+test("pagar la tarjeta no cambia el disponible; actualizar deuda, mínimo y efectivo", async ({ page, isMobile }) => {
+  await abrirDemo(page);
+  await ajustes(page, isMobile);
+  await page.getByRole("switch", { name: /Tarjetas de crédito/ }).click();
+  await abrirTarjetas(page, isMobile);
+  await page.getByRole("button", { name: "+ Agregar", exact: true }).click();
+  const h = page.getByRole("dialog", { name: "Agregar tarjeta" });
+  await h.getByLabel("Nombre").fill("BBVA");
+  await h.getByLabel("Deuda actual").fill("300");
+  await h.getByRole("button", { name: /Más datos/ }).click();
+  await h.getByLabel("Límite de crédito").fill("5000");
+  await h.getByLabel("Día de cierre").fill("25");
+  await h.getByLabel("Día de pago").fill("5");
+  await h.getByRole("button", { name: "Agregar tarjeta" }).click();
+  const detalle = async () => { if (isMobile) await page.getByRole("button", { name: /BBVA/ }).first().click(); };
+  const resumen = page.getByRole("region", { name: /Resumen de tarjetas/ });
+
+  // Pagar S/ 300 hoy desde la Cuenta sueldo: la deuda queda en 0 y «Puedes gastar hoy» sigue en S/ 550 (R9).
+  await irA(page, "Inicio");
+  await expect(page.getByText(patron("S/ 550.00", "^", "$")).first()).toBeVisible();
+  await abrirTarjetas(page, isMobile);
+  await detalle();
+  await page.getByRole("button", { name: /^Pagar S\/\s*300/ }).filter({ visible: true }).first().click();
+  const pagar = page.getByRole("dialog", { name: "Pagar BBVA" });
+  await expect(pagar.getByRole("button", { name: /Vence/ })).toHaveAttribute("aria-pressed", "true");
+  await pagar.getByRole("button", { name: "Hoy, ya lo pagué" }).click();
+  await pagar.getByRole("button", { name: "Registrar pago" }).click();
+  await expect(resumen).toContainText(patron("Deuda totalS/ 0.00"));
+  await irA(page, "Inicio");
+  await expect(page.getByText(patron("S/ 550.00", "^", "$")).first()).toBeVisible();
+
+  // Actualizar deuda a S/ 120 (un ajuste, no un gasto): vence el 5 y baja el disponible a S/ 430.
+  await abrirTarjetas(page, isMobile);
+  await detalle();
+  await page.getByRole("button", { name: "Actualizar deuda" }).filter({ visible: true }).first().click();
+  const deuda = page.getByRole("dialog", { name: "Actualizar deuda de BBVA" });
+  await deuda.getByLabel("Deuda según tu banco").fill("120");
+  await deuda.getByRole("button", { name: "Guardar deuda" }).click();
+  await expect(resumen).toContainText(patron("Deuda totalS/ 120.00"));
+  await irA(page, "Inicio");
+  await expect(page.getByText(patron("S/ 430.00", "^", "$")).first()).toBeVisible();
+
+  // Mínimo del banco en el vencimiento del 5.
+  await abrirTarjetas(page, isMobile);
+  await detalle();
+  await page.getByRole("region", { name: "Vencimientos" }).filter({ visible: true }).first().getByRole("button").first().click();
+  const estado = page.getByRole("dialog", { name: /Estado que vence/ });
+  await estado.getByLabel(/Pago mínimo del banco/).fill("50");
+  await estado.getByRole("button", { name: "Guardar" }).click();
+  await detalle();
+  await expect(page.getByRole("region", { name: "Vencimientos" }).filter({ visible: true }).first()).toContainText(patron("mínimo S/ 50"));
+
+  // Sacar S/ 200 de efectivo con S/ 10 de comisión: la deuda sube S/ 210.
+  await page.getByRole("button", { name: "Sacar efectivo" }).filter({ visible: true }).first().click();
+  const efectivo = page.getByRole("dialog", { name: "Efectivo de BBVA" });
+  await efectivo.getByLabel("Monto").fill("200");
+  await efectivo.getByLabel("Comisión (opcional)").fill("10");
+  await efectivo.getByRole("button", { name: "Registrar disposición" }).click();
+  await expect(resumen).toContainText(patron("Deuda totalS/ 330.00"));
+});

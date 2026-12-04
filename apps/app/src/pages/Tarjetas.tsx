@@ -5,7 +5,12 @@ import { leerImporte, uuidv7 } from "@fincal/data";
 import { Cabecera } from "../components/Cabecera.tsx";
 import { Aviso, Segmentado } from "../components/Formulario.tsx";
 import { Icon } from "../components/Icon.tsx";
+import { Hoja } from "../components/Hoja.tsx";
 import { useTarjetas, type TarjetaVista } from "../lib/tarjetas.ts";
+import { ActualizarDeuda, Disposicion, EstadoDeCuenta, PagarTarjeta, vencimientoActual } from "../components/AccionesTarjeta.tsx";
+
+type Accion = "pagar" | "deuda" | "efectivo" | "estado";
+const ESTADO_VENC = { paid: ["Pagado", "text-income"], pending: ["Por pagar", "text-warning"], overdue: ["Atrasado", "text-expense"], future: ["Próximo", "text-muted"] } as const;
 import { useFuente } from "../lib/calculo.ts";
 import { useDatos } from "../lib/datos.tsx";
 import { useAviso } from "../lib/aviso.tsx";
@@ -15,22 +20,6 @@ import { dinero, fecha as fechaCorta } from "../lib/formato.ts";
 const claseEntrada = "min-h-11 rounded-control border border-border bg-card px-3 text-base text-text outline-none focus:border-income";
 const dias = (de: CivilDate, a: CivilDate) => Math.round((Date.parse(a) - Date.parse(de)) / 86_400_000);
 const NO_PEDIMOS = "FINCAL nunca te pedirá el número de tu tarjeta, el código de seguridad ni tus claves bancarias.";
-
-function Hoja({ titulo, onCerrar, children }: { titulo: string; onCerrar: () => void; children: React.ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
-      <button type="button" aria-label="Cerrar" onClick={onCerrar} className="absolute inset-0 cursor-default border-0 bg-black/60" />
-      <section role="dialog" aria-modal="true" aria-label={titulo}
-        className="relative flex max-h-[calc(100dvh-24px)] w-full flex-col gap-4 overflow-y-auto rounded-t-[20px] border-t border-border bg-surface px-4 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] [animation:fincal-sheet_.3s_var(--ease-fincal)_both] md:max-w-md md:rounded-[20px] md:border md:p-6">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="m-0 text-lg font-semibold">{titulo}</h2>
-          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="press flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-transparent text-muted"><Icon name="cerrar" size={14} /></button>
-        </div>
-        {children}
-      </section>
-    </div>
-  );
-}
 
 export function IconoTarjeta({ tam = 36 }: { tam?: number }) {
   return (
@@ -179,7 +168,7 @@ function EditorTarjeta({ t, hoy, onCerrar }: { t: TarjetaVista | null; hoy: Civi
   );
 }
 
-function Detalle({ t, hoy, onEditar, onCerrar }: { t: TarjetaVista; hoy: CivilDate; onEditar: () => void; onCerrar?: () => void }) {
+function Detalle({ t, hoy, onEditar, onCerrar, onAccion }: { t: TarjetaVista; hoy: CivilDate; onEditar: () => void; onCerrar?: () => void; onAccion: (a: Accion, fecha?: CivilDate) => void }) {
   const { fuente } = useFuente();
   const { cambio } = useDatos();
   const avisar = useAviso();
@@ -208,22 +197,48 @@ function Detalle({ t, hoy, onEditar, onCerrar }: { t: TarjetaVista; hoy: CivilDa
       <Uso t={t} />
       <Datos t={t} hoy={hoy} />
       {t.modo === "undated" && t.deuda > 0n && <p className="m-0 text-xs text-muted">Sin día de pago, FINCAL reserva toda la deuda ({dinero(t.sinFecha, t.moneda)}) en lo que puedes gastar. <button type="button" onClick={onEditar} className="cursor-pointer border-0 bg-transparent p-0 text-info underline underline-offset-2">Completar datos</button></p>}
-      {!t.archivada && (
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => { onCerrar?.(); nuevo({ tarjeta: t.id, tipo: "expense" }); }}
-            className="press min-h-11 cursor-pointer rounded-control border-0 bg-primary text-sm font-semibold text-on-primary hover:bg-primary-hover">+ Compra</button>
-          <button type="button" onClick={() => { onCerrar?.(); nuevo({ tarjeta: t.id, tipo: "income" }); }}
-            className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text">Devolución</button>
-        </div>
+      {!t.archivada && (() => {
+        const v = vencimientoActual(t);
+        const sec = "press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text";
+        return (
+          <div className="flex flex-col gap-2">
+            <button type="button" onClick={() => onAccion("pagar")}
+              className="press min-h-[52px] cursor-pointer rounded-control border-0 bg-primary font-semibold text-on-primary hover:bg-primary-hover">
+              {v ? `Pagar ${dinero(v.pendiente, t.moneda)}` : "Pagar tarjeta"}
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => { onCerrar?.(); nuevo({ tarjeta: t.id, tipo: "expense" }); }} className={sec}>+ Compra</button>
+              <button type="button" onClick={() => { onCerrar?.(); nuevo({ tarjeta: t.id, tipo: "income" }); }} className={sec}>Devolución</button>
+              <button type="button" onClick={() => onAccion("deuda")} className={sec}>Actualizar deuda</button>
+              <button type="button" onClick={() => onAccion("efectivo")} className={sec}>Sacar efectivo</button>
+            </div>
+          </div>
+        );
+      })()}
+      {t.vencimientos.length > 0 && (
+        <section aria-label="Vencimientos" className="flex flex-col gap-1.5">
+          <h3 className="m-0 text-sm font-semibold">Vencimientos</h3>
+          {t.vencimientos.map((v) => {
+            const [etq, color] = ESTADO_VENC[v.estado];
+            return (
+              <button key={v.fecha} type="button" onClick={() => onAccion("estado", v.fecha)} aria-label={`Estado que vence el ${fechaCorta(v.fecha)}: ${etq}, ${dinero(v.pendiente, t.moneda)} pendiente`}
+                className="press num flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-control border border-border bg-card px-3 py-2 text-left text-sm text-text hover:border-border-strong">
+                <span className="flex flex-col"><span>Vence {fechaCorta(v.fecha)}</span>
+                  <span className="text-xs text-muted"><span className={color}>{etq}</span>{v.pagado > 0n ? ` · pagaste ${dinero(v.pagado, t.moneda)}` : ""}{v.minimo !== null ? ` · mínimo ${dinero(v.minimo, t.moneda)}` : ""}</span></span>
+                <span className="flex flex-col items-end"><span className="font-semibold">{dinero(v.pendiente, t.moneda)}</span><span className="text-xs text-info">Mínimo o corregir</span></span>
+              </button>
+            );
+          })}
+        </section>
       )}
       <section aria-label="Últimos cargos" className="flex flex-col gap-1.5">
-        <h3 className="m-0 text-sm font-semibold">Últimos cargos</h3>
-        {t.cargos.length === 0 && <p className="m-0 text-xs text-muted">Aún no registras compras con esta tarjeta.</p>}
+        <h3 className="m-0 text-sm font-semibold">Últimos movimientos</h3>
+        {t.cargos.length === 0 && <p className="m-0 text-xs text-muted">Aún no registras compras ni pagos con esta tarjeta.</p>}
         {t.cargos.map((c) => (
           <div key={c.id} className="num flex items-center justify-between gap-3 rounded-control border border-border bg-card px-3 py-2 text-sm">
             <span className="flex min-w-0 flex-col"><span className="truncate">{c.nombre}</span>
-              <span className="text-xs text-muted">{fechaCorta(c.fecha)}{c.cuotas ? ` · ${c.cuotas} cuotas` : ""}{c.incluida ? " · ya estaba en la deuda" : ""}</span></span>
-            <span className={c.devolucion ? "text-income" : ""}>{dinero(c.devolucion ? c.monto : -c.monto, t.moneda, { signo: c.devolucion })}</span>
+              <span className="text-xs text-muted">{fechaCorta(c.fecha)}{c.pendiente ? " · programado" : ""}{c.cuotas ? ` · ${c.cuotas} cuotas` : ""}{c.incluida ? " · ya estaba en la deuda" : ""}</span></span>
+            {(() => { const baja = c.tipo === "devolucion" || c.tipo === "pago"; return <span className={baja ? "text-income" : ""}>{dinero(baja ? c.monto : -c.monto, t.moneda, { signo: baja })}</span>; })()}
           </div>
         ))}
       </section>
@@ -233,14 +248,13 @@ function Detalle({ t, hoy, onEditar, onCerrar }: { t: TarjetaVista; hoy: CivilDa
           className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text disabled:cursor-not-allowed disabled:text-muted">{t.archivada ? "Recuperar" : "Archivar"}</button>
       </div>
       {!t.archivada && !t.puedeArchivar && <p className="m-0 text-xs text-muted">Para archivarla, su deuda y su saldo a favor tienen que estar en cero.</p>}
-      <p className="m-0 text-xs text-muted">Pagos de la tarjeta y estados de cuenta llegan en el siguiente paso de esta fase.</p>
     </div>
   );
 }
 
 export function Tarjetas() {
   const datos = useTarjetas();
-  const [hoja, setHoja] = useState<null | { tipo: "nueva" | "editar" | "detalle"; id?: string }>(null);
+  const [hoja, setHoja] = useState<null | { tipo: "nueva" | "editar" | "detalle" | Accion; id?: string; fecha?: CivilDate }>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [verArchivadas, setVerArchivadas] = useState(false);
   if (!datos) return <div role="status" className="p-8 text-sm text-muted">Cargando…</div>;
@@ -299,7 +313,7 @@ export function Tarjetas() {
       </div>
 
       <aside aria-label="Detalle de la tarjeta" className="sticky top-0 hidden h-dvh w-[380px] shrink-0 overflow-y-auto border-l border-border bg-surface p-6 lg:block">
-        {elegida ? <Detalle key={elegida.id} t={elegida} hoy={hoy} onEditar={() => setHoja({ tipo: "editar", id: elegida.id })} />
+        {elegida ? <Detalle key={elegida.id} t={elegida} hoy={hoy} onEditar={() => setHoja({ tipo: "editar", id: elegida.id })} onAccion={(a, fecha) => setHoja({ tipo: a, id: elegida.id, ...(fecha ? { fecha } : {}) })} />
           : <p className="m-0 text-sm text-muted">Agrega una tarjeta para ver su detalle.</p>}
       </aside>
 
@@ -308,12 +322,16 @@ export function Tarjetas() {
           <button type="button" aria-label="Cerrar" onClick={() => setHoja(null)} className="fixed inset-0 z-40 cursor-pointer border-0 bg-black/55" />
           <section role="dialog" aria-label={enHoja.nombre}
             className="fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-[20px] border-t border-border bg-surface px-4 pt-4 pb-[max(24px,env(safe-area-inset-bottom))] [animation:fincal-sheet_.3s_var(--ease-fincal)_both]">
-            <Detalle t={enHoja} hoy={hoy} onEditar={() => setHoja({ tipo: "editar", id: enHoja.id })} onCerrar={() => setHoja(null)} />
+            <Detalle t={enHoja} hoy={hoy} onEditar={() => setHoja({ tipo: "editar", id: enHoja.id })} onCerrar={() => setHoja(null)} onAccion={(a, fecha) => setHoja({ tipo: a, id: enHoja.id, ...(fecha ? { fecha } : {}) })} />
           </section>
         </div>
       )}
       {hoja?.tipo === "nueva" && <EditorTarjeta t={null} hoy={hoy} onCerrar={() => setHoja(null)} />}
       {hoja?.tipo === "editar" && enHoja && <EditorTarjeta t={enHoja} hoy={hoy} onCerrar={() => setHoja(null)} />}
+      {hoja?.tipo === "pagar" && enHoja && <PagarTarjeta t={enHoja} hoy={hoy} onCerrar={() => setHoja(null)} />}
+      {hoja?.tipo === "deuda" && enHoja && <ActualizarDeuda t={enHoja} hoy={hoy} onCerrar={() => setHoja(null)} />}
+      {hoja?.tipo === "efectivo" && enHoja && <Disposicion t={enHoja} hoy={hoy} onCerrar={() => setHoja(null)} />}
+      {hoja?.tipo === "estado" && enHoja && (() => { const v = enHoja.vencimientos.find((x) => x.fecha === hoja.fecha); return v ? <EstadoDeCuenta t={enHoja} v={v} hoy={hoy} onCerrar={() => setHoja(null)} /> : null; })()}
     </div>
   );
 }

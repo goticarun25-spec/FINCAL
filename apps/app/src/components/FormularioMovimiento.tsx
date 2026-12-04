@@ -129,6 +129,7 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
     : editando ? (estado === "done" ? "ya estaba registrado como hecho" : "márcalo como pagado desde la lista")
     : fechaSel <= hoy ? "la fecha es hoy o ya pasó" : "la fecha es futura";
   const nombreEstado = { done: tipo === "expense" ? "Pagado" : "Cobrado", pending: tipo === "expense" ? "Por pagar" : "Por cobrar", planned: "Estimación" }[estado];
+  const nombreEstadoTarjeta = { done: "Registrada", pending: "Programada", planned: "Estimación" }[estado];
 
   // Autocompletado: descripciones usadas antes que empiezan como lo escrito.
   const sugerencias = useMemo(() => {
@@ -459,7 +460,7 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
 
         <div className="flex items-center justify-between gap-2 rounded-control border border-border bg-card py-1.5 pr-1.5 pl-3">
           <span className="text-sm">
-            <span className="text-muted">Estado:</span> <strong className="font-semibold">{nombreEstado}</strong>
+            <span className="text-muted">Estado:</span> <strong className="font-semibold">{conTarjeta ? nombreEstadoTarjeta : nombreEstado}</strong>
             <span className="block text-xs text-muted">{porque}</span>
           </span>
           <Pildora activo={estimacion} onClick={() => setEstimacion(!estimacion)}>Estimación</Pildora>

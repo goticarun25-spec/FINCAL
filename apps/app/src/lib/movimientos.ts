@@ -83,13 +83,13 @@ export function useMovimientos(hasta: string): DatosMovimientos | null {
         occurrence_date: v.occurrenceDate, description: r?.name, category_id: r?.category_id,
       }, false);
     }
-    // Transferencias entre cuentas: no son ingreso ni gasto, pero se ven en la lista.
+    // Transferencias entre cuentas, pagos de tarjeta y disposiciones: no son ingreso ni gasto (R10).
     for (const t of fuente.list("transfers")) {
-      if (t.status === "cancelled" || t.kind !== "internal") continue;
+      if (t.status === "cancelled" || !["internal", "card_payment", "card_cash_advance"].includes(String(t.kind))) continue;
       const estado = t.status === "done" ? "done" : t.status === "planned" ? "planned" : "pending";
       const vence = String(t.due_date);
-      const de = cuentas.get(String(t.from_account_id)) ?? "";
-      const a = cuentas.get(String(t.to_account_id)) ?? "";
+      const de = t.kind === "card_cash_advance" ? tarjetas.get(String(t.from_card_id)) ?? "" : cuentas.get(String(t.from_account_id)) ?? "";
+      const a = t.kind === "card_payment" ? tarjetas.get(String(t.to_card_id)) ?? "" : cuentas.get(String(t.to_account_id)) ?? "";
       items.push({
         id: t.id, tabla: "transfers", guardado: true, fila: t, nombre: `${de} → ${a}`, tipo: "transfer", estado,
         monto: BigInt(Number(t.amount_from_minor ?? 0)), moneda: String(t.currency_from ?? "PEN") as CurrencyCode,
