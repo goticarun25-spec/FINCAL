@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { dayAfter, dayOnOrAfter, isAcceptableCardName, reconcileLoan, type CivilDate } from "@fincal/engine";
+import { addDays, dayAfter, dayOnOrAfter, isAcceptableCardName, reconcileLoan, type CivilDate } from "@fincal/engine";
 import { generarOcurrencias, leerImporte, uuidv7 } from "@fincal/data";
 import { Cabecera } from "../components/Cabecera.tsx";
 import { Aviso, Segmentado } from "../components/Formulario.tsx";
@@ -156,6 +156,112 @@ function NuevoPrestamo({ hoy, onCerrar }: { hoy: CivilDate; onCerrar: () => void
   );
 }
 
+/**
+ * Cambiar la cuota (R16): la regla actual termina antes de la primera cuota sin pagar, esas cuotas
+ * se cancelan y una regla nueva (previous_rule_id) las genera con el nuevo monto y desglose. Las
+ * cuotas pagadas no cambian. Así capital + interés + comisión siempre suman la cuota.
+ */
+function CambiarCuota({ p, hoy, onCerrar }: { p: PrestamoVista; hoy: CivilDate; onCerrar: () => void }) {
+  const { fuente } = useFuente();
+  const { cambio } = useDatos();
+  const avisar = useAviso();
+  const r = p.regla!;
+  const m = (v: unknown) => (typeof v === "number" ? (v / 100).toFixed(2) : "");
+  const conDesglose = r.interest_minor !== null && r.interest_minor !== undefined;
+  const cuentas = (fuente?.list("accounts") ?? []).filter((a) => a.status !== "archived" && a.currency === p.moneda);
+  const [cuota, setCuota] = useState(m(r.amount_minor));
+  const [dia, setDia] = useState(String(r.by_month_day ?? ""));
+  const [cuenta, setCuenta] = useState(String(r.account_id ?? ""));
+  const [desglose, setDesglose] = useState(conDesglose);
+  const [capital, setCapital] = useState(conDesglose ? m(r.principal_minor) : "");
+  const [interes, setInteres] = useState(conDesglose ? m(r.interest_minor) : "");
+  const [comision, setComision] = useState(conDesglose ? m(r.fee_minor) : "");
+  const [error, setError] = useState<string | null>(null);
+
+  const guardar = async () => {
+    if (!fuente) return;
+    const c = importe(cuota);
+    if (c === null || c <= 0n) return setError("Escribe el monto de la cuota.");
+    const d = Number(dia);
+    if (!(d >= 1 && d <= 31)) return setError("El día de pago va del 1 al 31.");
+    let partes: { capital: bigint; interes: bigint | null; comision: bigint | null } = { capital: c, interes: null, comision: null };
+    if (desglose) {
+      const kp = importe(capital) ?? 0n, ip = importe(interes) ?? 0n, cp = importe(comision) ?? 0n;
+      if (kp + ip + cp !== c) return setError(`Capital + interés + comisión deben sumar la cuota (${dinero(c, p.moneda, { centimos: true })}).`);
+      partes = { capital: kp, interes: ip, comision: cp };
+    }
+    const pendiente = p.proxima;
+    const desde = pendiente ? pendiente.fecha : dayOnOrAfter(Number(r.by_month_day ?? d), hoy);
+    const inicio = dayOnOrAfter(d, desde);
+    // Cuotas que faltaban: las pendientes guardadas y las que la regla aún no generó.
+    let fin: CivilDate | null = null;
+    if (typeof r.end_date === "string" && p.restantes) { fin = inicio; for (let i = 1; i < p.restantes; i += 1) fin = dayAfter(d, fin); }
+
+    const previoRegla = { end_date: (r.end_date as string | null | undefined) ?? null, status: String(r.status) };
+    const cancelados: { tabla: "movements" | "transfers"; id: string; status: string }[] = [];
+    for (const t of ["movements", "transfers"] as const) {
+      for (const f of fuente.list(t)) {
+        const delPrestamo = t === "movements" ? f.liability_id === p.id && f.source === "account" : f.kind === "loan_principal" && f.to_liability_id === p.id;
+        if (!delPrestamo || f.status === "done" || f.status === "cancelled" || String(f.due_date) < desde) continue;
+        cancelados.push({ tabla: t, id: f.id, status: String(f.status) });
+        await fuente.upsert(t, f.id, { status: "cancelled", ...(t === "movements" ? { is_exception: true } : {}) });
+      }
+    }
+    const finViejo = addDays(desde, -1);
+    await fuente.upsert("recurring_rules", r.id, finViejo >= String(r.start_date) ? { end_date: finViejo } : { status: "cancelled" });
+    const nueva = uuidv7(Date.now());
+    await fuente.upsert("recurring_rules", nueva, {
+      name: String(r.name), direction: "expense", amount_minor: Number(c), currency: p.moneda, source: "account", account_id: cuenta || String(r.account_id),
+      liability_id: p.id, principal_minor: Number(partes.capital), interest_minor: partes.interes === null ? null : Number(partes.interes),
+      fee_minor: partes.comision === null ? null : Number(partes.comision), category_id: String(r.category_id ?? CATEGORIA_INTERESES),
+      frequency: "monthly", interval: 1, by_month_day: d, weekend_policy: String(r.weekend_policy ?? "keep"), start_date: inicio, ...(fin ? { end_date: fin } : {}),
+      status: "active", initial_status: "pending", previous_rule_id: r.id,
+    });
+    await generarOcurrencias(fuente, hoy, nueva);
+    cambio();
+    onCerrar();
+    avisar({ texto: "Cuota cambiada desde la próxima", detalle: `${p.nombre} · ${dinero(c, p.moneda)} el día ${d}`,
+      deshacer: async () => {
+        for (const t of ["movements", "transfers"] as const) {
+          for (const f of fuente.list(t)) {
+            const deNueva = t === "movements" ? f.liability_id === p.id && f.source === "account" && !cancelados.some((x) => x.id === f.id) && f.status !== "done"
+              : f.kind === "loan_principal" && f.to_liability_id === p.id && !cancelados.some((x) => x.id === f.id) && f.status !== "done";
+            if (deNueva && String(f.due_date) >= desde) await fuente.remove(t, f.id);
+          }
+        }
+        await fuente.remove("recurring_rules", nueva);
+        await fuente.upsert("recurring_rules", r.id, previoRegla);
+        for (const x of cancelados) await fuente.upsert(x.tabla, x.id, { status: x.status });
+        cambio();
+      } });
+  };
+
+  return (
+    <Hoja titulo={`Cambiar cuota de ${p.nombre}`} onCerrar={onCerrar}>
+      <p className="m-0 text-sm text-muted">Cambia desde la próxima cuota{p.proxima ? ` (${fechaCorta(p.proxima.fecha)})` : ""}. Las cuotas que ya pagaste no cambian.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Campo etiqueta="Cuota"><input value={cuota} inputMode="decimal" onChange={(e) => { setCuota(e.target.value); setError(null); }} className={`num ${claseEntrada}`} /></Campo>
+        <Campo etiqueta="Día de pago"><input value={dia} inputMode="numeric" maxLength={2} onChange={(e) => setDia(e.target.value.replace(/\D/g, ""))} className={`num ${claseEntrada}`} /></Campo>
+      </div>
+      {cuentas.length > 1 && (
+        <fieldset className="m-0 border-0 p-0"><legend className="mb-1.5 p-0 text-xs text-muted">Pagar desde</legend>
+          <div className="flex flex-wrap gap-2">{cuentas.map((a) => <Pildora key={a.id} activo={(cuenta || String(r.account_id)) === a.id} onClick={() => setCuenta(a.id)}>{String(a.name)}</Pildora>)}</div>
+        </fieldset>
+      )}
+      <Segmentado etiqueta="Desglose" valor={desglose ? "si" : "no"} onChange={(v) => setDesglose(v === "si")} opciones={[{ valor: "no", texto: "Solo el total" }, { valor: "si", texto: "Con desglose" }] as const} />
+      {desglose && (
+        <div className="grid grid-cols-3 gap-2">
+          <Campo etiqueta="Capital"><input value={capital} inputMode="decimal" onChange={(e) => setCapital(e.target.value)} placeholder="0.00" className={`num ${claseEntrada}`} /></Campo>
+          <Campo etiqueta="Interés"><input value={interes} inputMode="decimal" onChange={(e) => setInteres(e.target.value)} placeholder="0.00" className={`num ${claseEntrada}`} /></Campo>
+          <Campo etiqueta="Comisión"><input value={comision} inputMode="decimal" onChange={(e) => setComision(e.target.value)} placeholder="0.00" className={`num ${claseEntrada}`} /></Campo>
+        </div>
+      )}
+      {error && <Aviso>{error}</Aviso>}
+      <button type="button" onClick={() => void guardar()} className="press min-h-[52px] cursor-pointer rounded-control border-0 bg-primary font-semibold text-on-primary hover:bg-primary-hover">Guardar cuota</button>
+    </Hoja>
+  );
+}
+
 /** Conciliar con el capital que indica el banco (R16): intereses reales + ajuste de capital. */
 function Conciliar({ p, hoy, onCerrar }: { p: PrestamoVista; hoy: CivilDate; onCerrar: () => void }) {
   const { fuente } = useFuente();
@@ -201,7 +307,7 @@ function Conciliar({ p, hoy, onCerrar }: { p: PrestamoVista; hoy: CivilDate; onC
   );
 }
 
-function Prestamo({ p, hoy, onConciliar }: { p: PrestamoVista; hoy: CivilDate; onConciliar: () => void }) {
+function Prestamo({ p, hoy, onConciliar, onCambiar }: { p: PrestamoVista; hoy: CivilDate; onConciliar: () => void; onCambiar: () => void }) {
   const { fuente } = useFuente();
   const { cambio } = useDatos();
   const avisar = useAviso();
@@ -261,6 +367,7 @@ function Prestamo({ p, hoy, onConciliar }: { p: PrestamoVista; hoy: CivilDate; o
         {q ? <button type="button" onClick={() => void pagarCuota()} className="press min-h-11 cursor-pointer rounded-control border-0 bg-primary text-sm font-semibold text-on-primary hover:bg-primary-hover">Pagar cuota {dinero(q.total, p.moneda)}</button>
           : <button type="button" disabled={r.capital > 0n} onClick={() => void cerrar()} className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text disabled:cursor-not-allowed disabled:text-muted">Cerrar préstamo</button>}
         <button type="button" onClick={onConciliar} className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text">Conciliar con el banco</button>
+        {p.regla && p.regla.status === "active" && <button type="button" onClick={onCambiar} className="press col-span-2 min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text">Cambiar cuota</button>}
       </div>
       {p.pagadas.length > 0 && (
         <details className="text-sm">
@@ -276,10 +383,11 @@ function Prestamo({ p, hoy, onConciliar }: { p: PrestamoVista; hoy: CivilDate; o
 
 export function Prestamos() {
   const datos = usePrestamos();
-  const [hoja, setHoja] = useState<null | { tipo: "nuevo" } | { tipo: "conciliar"; id: string }>(null);
+  const [hoja, setHoja] = useState<null | { tipo: "nuevo" } | { tipo: "conciliar" | "cambiar"; id: string }>(null);
   if (!datos) return <div role="status" className="p-8 text-sm text-muted">Cargando…</div>;
   const { prestamos, cerrados, porMoneda, hoy } = datos;
   const conciliando = hoja?.tipo === "conciliar" ? prestamos.find((p) => p.id === hoja.id) : undefined;
+  const cambiando = hoja?.tipo === "cambiar" ? prestamos.find((p) => p.id === hoja.id && p.regla) : undefined;
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-4 py-5 md:px-8 md:py-8">
       <Cabecera titulo="Préstamos">
@@ -293,7 +401,7 @@ export function Prestamos() {
         </section>
       ))}
       <div className="grid gap-3 lg:grid-cols-2">
-        {prestamos.map((p) => <Prestamo key={p.id} p={p} hoy={hoy} onConciliar={() => setHoja({ tipo: "conciliar", id: p.id })} />)}
+        {prestamos.map((p) => <Prestamo key={p.id} p={p} hoy={hoy} onConciliar={() => setHoja({ tipo: "conciliar", id: p.id })} onCambiar={() => setHoja({ tipo: "cambiar", id: p.id })} />)}
       </div>
       {prestamos.length === 0 && (
         <div className="flex flex-col items-start gap-3 rounded-card border border-dashed border-border p-5 text-sm text-muted">
@@ -305,6 +413,7 @@ export function Prestamos() {
       <p className="m-0 flex items-start gap-2 text-xs text-muted"><Icon name="escudo" size={16} className="shrink-0 text-income" />FINCAL nunca te pedirá el número del crédito ni tus claves bancarias.</p>
       {hoja?.tipo === "nuevo" && <NuevoPrestamo hoy={hoy} onCerrar={() => setHoja(null)} />}
       {conciliando && <Conciliar p={conciliando} hoy={hoy} onCerrar={() => setHoja(null)} />}
+      {cambiando && <CambiarCuota p={cambiando} hoy={hoy} onCerrar={() => setHoja(null)} />}
     </div>
   );
 }

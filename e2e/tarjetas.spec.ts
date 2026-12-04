@@ -192,3 +192,26 @@ test("pagar la tarjeta no cambia el disponible; actualizar deuda, mínimo y efec
   await efectivo.getByRole("button", { name: "Registrar disposición" }).click();
   await expect(resumen).toContainText(patron("Deuda totalS/ 330.00"));
 });
+
+test("el pago previsto de la tarjeta en el calendario abre «Pagar»", async ({ page, isMobile }) => {
+  await abrirDemo(page);
+  await ajustes(page, isMobile);
+  await page.getByRole("switch", { name: /Tarjetas de crédito/ }).click();
+  await abrirTarjetas(page, isMobile);
+  await page.getByRole("button", { name: "+ Agregar", exact: true }).click();
+  const h = page.getByRole("dialog", { name: "Agregar tarjeta" });
+  await h.getByLabel("Nombre").fill("BBVA");
+  await h.getByLabel("Deuda actual").fill("300");
+  await h.getByRole("button", { name: /Más datos/ }).click();
+  await h.getByLabel("Día de cierre").fill("25");
+  await h.getByLabel("Día de pago").fill("5");
+  await h.getByRole("button", { name: "Agregar tarjeta" }).click();
+  await expect(h).toBeHidden();
+
+  await irA(page, "Calendario");
+  await page.locator('[data-fecha="2026-12-05"]').click();
+  const panel = isMobile ? page.getByRole("dialog") : page.getByRole("complementary", { name: "Detalle del día" });
+  await panel.getByRole("button", { name: /Pago de BBVA \(previsto\)/ }).click();
+  await expect(page.getByRole("dialog", { name: "Pagar BBVA" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Pagar BBVA" }).getByRole("button", { name: /Vence/ })).toContainText(patron("S/ 300.00"));
+});

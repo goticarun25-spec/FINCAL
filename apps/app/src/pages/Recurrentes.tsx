@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router";
 import { dividirRegla, finalizarRegla, fotoRegla, generarOcurrencias, leerImporte, occurrenceId, pausarRegla, reactivarRegla, restaurarRegla, type Fields } from "@fincal/data";
 import { Cabecera } from "../components/Cabecera.tsx";
 import { CategoriaIcono } from "../components/CategoriaIcono.tsx";
@@ -38,6 +39,7 @@ function Tarjeta({ r, onElegir }: { r: Regla; onElegir: () => void }) {
         <span className="flex items-center gap-1.5">
           <span className={`truncate text-[15px] font-semibold ${apagada ? "text-muted" : ""}`}>{r.nombre}</span>
           {r.principal && <span className="rounded-full border border-income/40 px-2 text-[11px] leading-[18px] font-semibold text-income">Principal</span>}
+          {typeof r.fila.liability_id === "string" && <span className="rounded-full border border-info/40 px-2 text-[11px] leading-[18px] font-semibold text-info">Préstamo</span>}
         </span>
         <span className={`text-[13px] ${apagada ? "text-muted" : ""}`}>
           <span className={`num font-semibold ${apagada ? "" : r.tipo === "income" ? "text-income" : "text-expense"}`}>{conSigno(r)}</span> · {r.frecuencia}
@@ -215,7 +217,12 @@ function Detalle({ r, hoy, onCerrar, onEditar }: { r: Regla; hoy: string; onCerr
         <dt className="text-muted">Categoría</dt><dd className="m-0 text-right">{r.categoria?.nombre ?? "Sin categoría"}</dd>
         <dt className="text-muted">Desde</dt><dd className="m-0 text-right">{fechaCorta(String(r.fila.start_date))}</dd>
       </dl>
-      {r.grupo !== "finalizada" && (
+      {typeof r.fila.liability_id === "string" ? (
+        <div className="flex flex-col gap-2">
+          <p className="m-0 text-sm text-muted">Es la cuota de un préstamo: su monto, día y desglose se cambian en Préstamos, para que capital, interés y comisión sigan sumando la cuota.</p>
+          <Link to="/prestamos" className="press flex min-h-11 items-center justify-center rounded-control border border-border text-sm font-medium text-text">Cambiar en Préstamos</Link>
+        </div>
+      ) : r.grupo !== "finalizada" && (
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={onEditar} className="press flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control border border-border bg-transparent text-sm font-medium text-text"><Icon name="editar" size={16} className="text-muted" />Editar</button>
           {r.grupo === "activa"

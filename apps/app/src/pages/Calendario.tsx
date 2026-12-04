@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { addDays, type CivilDate, type CurrencyCode, type DayPanel } from "@fincal/engine";
 import { EstadoSync } from "../components/Cabecera.tsx";
 import { Segmentado } from "../components/Formulario.tsx";
@@ -170,7 +171,13 @@ export function Calendario() {
   const [detalle, setDetalle] = useState<string | null>(null);
   const [destino, setDestino] = useState<CivilDate | null>(null);
   const porId = useMemo(() => new Map((movs?.items ?? []).map((i) => [i.id, i])), [movs]);
-  const acciones = useMemo(() => ({ item: (id: string) => porId.get(id), abrir: (id: string) => { setDetalle(id); setHoja(true); } }), [porId]);
+  const navegar = useNavigate();
+  const acciones = useMemo(() => ({ item: (id: string) => porId.get(id), abrir: (id: string) => {
+    // Pago previsto de tarjeta («tarjeta:fecha», R9): no es un movimiento guardado; se paga en Tarjetas.
+    const [tarjeta, vence] = id.split(":");
+    if (!porId.has(id) && vence && !id.startsWith("virtual:")) { navegar(`/tarjetas?pagar=${tarjeta}`); return; }
+    setDetalle(id); setHoja(true);
+  } }), [porId, navegar]);
 
   useEffect(() => {
     if (cal && sel === null) {

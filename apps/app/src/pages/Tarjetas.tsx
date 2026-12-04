@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { isAcceptableCardName, type CivilDate } from "@fincal/engine";
 import { leerImporte, uuidv7 } from "@fincal/data";
 import { Cabecera } from "../components/Cabecera.tsx";
@@ -257,6 +257,14 @@ export function Tarjetas() {
   const [hoja, setHoja] = useState<null | { tipo: "nueva" | "editar" | "detalle" | Accion; id?: string; fecha?: CivilDate }>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [verArchivadas, setVerArchivadas] = useState(false);
+  // Desde el calendario: /tarjetas?pagar=<tarjeta> abre directo «Pagar».
+  const [params, setParams] = useSearchParams();
+  const pagar = params.get("pagar");
+  useEffect(() => {
+    if (!pagar || !datos) return;
+    if (datos.tarjetas.some((t) => t.id === pagar)) { setSel(pagar); setHoja({ tipo: "pagar", id: pagar }); }
+    setParams({}, { replace: true });
+  }, [pagar, datos, setParams]);
   if (!datos) return <div role="status" className="p-8 text-sm text-muted">Cargando…</div>;
   const { tarjetas, archivadas, porMoneda, hoy, activo } = datos;
   const lista = verArchivadas ? archivadas : tarjetas;

@@ -56,6 +56,8 @@ export function useAcciones() {
       item.tipo === "expense" ? "Vuelve a «Por pagar»" : "Vuelve a «Por cobrar»"),
     cancelar: (item: Item) => aplicar(item, { status: "cancelled", ...(item.reglaId ? { is_exception: true } : {}) }, item.tipo === "transfer" ? "Transferencia cancelada" : "Movimiento cancelado"),
     reprogramar: async (item: Item, a: CivilDate) => {
+      // Una cuota de préstamo se mueve sola (con todo su grupo); su regla se cambia en Préstamos.
+      if (item.reglaId && typeof item.fila.liability_id === "string") return aplicar(item, { due_date: a, is_exception: true }, `Movido al ${fechaCorta(a)}`);
       if (!item.reglaId || !fuente || !calculo) return aplicar(item, { due_date: a }, `Movido al ${fechaCorta(a)}`);
       const regla = fuente.get("recurring_rules", item.reglaId);
       const frecuencia = regla?.frequency;
