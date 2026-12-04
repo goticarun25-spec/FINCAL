@@ -30,10 +30,23 @@ export function useAcciones() {
     const despues = tabla === "movements" ? await compensar(id, cambios, item.nombre) : async () => async () => {};
     if (despues === null) return;
     await fuente.upsert(tabla, id, cambios);
+    // Cuota de préstamo (R16): capital, interés y comisión se pagan, desmarcan o cancelan juntos.
+    const grupo = typeof fila.group_id === "string" ? fila.group_id : null;
+    const otros: { tabla: "movements" | "transfers"; id: string; previo: Record<string, string | number | boolean | null> }[] = [];
+    if (grupo) {
+      for (const t of ["movements", "transfers"] as const) {
+        for (const f of fuente.list(t)) {
+          if (f.group_id !== grupo || f.id === id) continue;
+          const c = Object.fromEntries(Object.entries(cambios).filter(([k]) => t === "movements" || (k !== "is_exception" && k !== "done_at")));
+          otros.push({ tabla: t, id: f.id, previo: camposPrevios(f, Object.keys(c)) });
+          await fuente.upsert(t, f.id, c);
+        }
+      }
+    }
     const deshacerAjuste = await despues();
     cambio();
     const monto = dinero(item.tipo === "expense" ? -item.monto : item.monto, item.moneda, { signo: item.tipo === "income" });
-    avisar({ texto, detalle: `${item.nombre} ${monto}`, deshacer: async () => { await fuente.upsert(tabla, id, previo); await deshacerAjuste(); cambio(); } });
+    avisar({ texto, detalle: `${item.nombre} ${monto}`, deshacer: async () => { await fuente.upsert(tabla, id, previo); for (const o of otros) await fuente.upsert(o.tabla, o.id, o.previo); await deshacerAjuste(); cambio(); } });
   }, [fuente, cambio, avisar, compensar]);
 
   return {

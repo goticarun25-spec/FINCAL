@@ -67,6 +67,7 @@ export function useCalendario(desde: CivilDate, hasta: CivilDate): DatosCalendar
     const todos: Movement[] = [...input.data.movements, ...virtuales].filter((m) => m.currency === moneda && m.status !== "cancelled");
     const porId = new Map(todos.map((m) => [m.id, m]));
     const tarjetas = new Map(fuente.list("credit_cards").map((c) => [c.id, String(c.name ?? "")]));
+    const prestamos = new Map(fuente.list("liabilities").map((c) => [c.id, String(c.name ?? "")]));
     const descripcion = new Map(fuente.list("movements").map((m) => [m.id, String(m.description ?? "")]));
     const item = (m: Movement, atrasado: boolean): ItemDia => ({
       id: m.id,
@@ -105,13 +106,13 @@ export function useCalendario(desde: CivilDate, hasta: CivilDate): DatosCalendar
     // (las atrasadas, hoy). No son ingreso ni gasto.
     const cuentas = new Map(fuente.list("accounts").map((c) => [c.id, String(c.name ?? "")]));
     for (const t of fuente.list("transfers")) {
-      if (t.status === "cancelled" || !["internal", "card_payment", "card_cash_advance"].includes(String(t.kind)) || t.currency_from !== moneda) continue;
+      if (t.status === "cancelled" || !["internal", "card_payment", "card_cash_advance", "loan_disbursement", "loan_principal"].includes(String(t.kind)) || t.currency_from !== moneda) continue;
       const hecha = t.status === "done";
       const vence = String(t.due_date);
       const fecha = hecha && typeof t.done_date === "string" ? t.done_date : vence < hoy ? hoy : vence;
       agregar(fecha, {
         id: t.id,
-        nombre: `${t.kind === "card_cash_advance" ? tarjetas.get(String(t.from_card_id)) ?? "" : cuentas.get(String(t.from_account_id)) ?? ""} → ${t.kind === "card_payment" ? tarjetas.get(String(t.to_card_id)) ?? "" : cuentas.get(String(t.to_account_id)) ?? ""}`,
+        nombre: `${t.kind === "card_cash_advance" ? tarjetas.get(String(t.from_card_id)) ?? "" : t.kind === "loan_disbursement" ? prestamos.get(String(t.from_liability_id)) ?? "" : cuentas.get(String(t.from_account_id)) ?? ""} → ${t.kind === "card_payment" ? tarjetas.get(String(t.to_card_id)) ?? "" : t.kind === "loan_principal" ? `${prestamos.get(String(t.to_liability_id)) ?? ""} (capital)` : cuentas.get(String(t.to_account_id)) ?? ""}`,
         monto: BigInt(Number(t.amount_from_minor ?? 0)), tipo: "transfer",
         estado: hecha ? "done" : t.status === "planned" ? "planned" : "pending", atrasado: !hecha && vence < hoy, recurrente: false,
       });

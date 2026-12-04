@@ -55,6 +55,9 @@ export function Ajustes() {
         {tarjetas && <Link to="/tarjetas" className="press flex min-h-14 items-center gap-3 rounded-card border border-border bg-card px-4 text-sm font-medium text-text">
           <Icon name="tarjetas" className="text-muted" />Tarjetas
         </Link>}
+        <Link to="/prestamos" className="press flex min-h-14 items-center gap-3 rounded-card border border-border bg-card px-4 text-sm font-medium text-text">
+          <Icon name="billetera" className="text-muted" />Préstamos
+        </Link>
       </nav>
       <fieldset className="rise m-0 flex max-w-xl flex-col gap-3 border-0 p-0">
         <legend className="mb-3 p-0 text-base font-semibold">Apariencia</legend>

@@ -35,12 +35,13 @@ export interface Generacion {
   readonly reglas: number;
 }
 
-export async function generarOcurrencias(repo: Repository, hoy: CivilDate): Promise<Generacion> {
+/** Con `soloRegla`, genera solo esa regla (por ejemplo, la cuota de un préstamo recién creado). */
+export async function generarOcurrencias(repo: Repository, hoy: CivilDate, soloRegla?: string): Promise<Generacion> {
   const horizonte = unAnoDespues(hoy);
   let creados = 0;
   let reglas = 0;
   for (const r of repo.list("recurring_rules")) {
-    if (r.status !== "active") continue;
+    if (r.status !== "active" || (soloRegla !== undefined && r.id !== soloRegla)) continue;
     const hasta = typeof r.end_date === "string" && r.end_date < horizonte ? r.end_date : horizonte;
     const generado = typeof r.generated_until === "string" ? r.generated_until : null;
     if (generado !== null && generado >= hasta) continue;

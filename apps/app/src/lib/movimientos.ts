@@ -52,6 +52,7 @@ export function useMovimientos(hasta: string): DatosMovimientos | null {
     const cuentas = new Map(fuente.list("accounts").map((c) => [c.id, String(c.name ?? "")]));
     const reglas = new Map(fuente.list("recurring_rules").map((r) => [r.id, r]));
     const tarjetas = new Map(fuente.list("credit_cards").map((c) => [c.id, String(c.name ?? "")]));
+    const prestamos = new Map(fuente.list("liabilities").map((c) => [c.id, String(c.name ?? "")]));
     const planes = new Map(fuente.list("card_installment_plans").map((p) => [String(p.purchase_movement_id), Number(p.n_installments)]));
     const items: Item[] = [];
 
@@ -85,11 +86,13 @@ export function useMovimientos(hasta: string): DatosMovimientos | null {
     }
     // Transferencias entre cuentas, pagos de tarjeta y disposiciones: no son ingreso ni gasto (R10).
     for (const t of fuente.list("transfers")) {
-      if (t.status === "cancelled" || !["internal", "card_payment", "card_cash_advance"].includes(String(t.kind))) continue;
+      if (t.status === "cancelled" || !["internal", "card_payment", "card_cash_advance", "loan_disbursement", "loan_principal"].includes(String(t.kind))) continue;
       const estado = t.status === "done" ? "done" : t.status === "planned" ? "planned" : "pending";
       const vence = String(t.due_date);
-      const de = t.kind === "card_cash_advance" ? tarjetas.get(String(t.from_card_id)) ?? "" : cuentas.get(String(t.from_account_id)) ?? "";
-      const a = t.kind === "card_payment" ? tarjetas.get(String(t.to_card_id)) ?? "" : cuentas.get(String(t.to_account_id)) ?? "";
+      const de = t.kind === "card_cash_advance" ? tarjetas.get(String(t.from_card_id)) ?? ""
+        : t.kind === "loan_disbursement" ? prestamos.get(String(t.from_liability_id)) ?? "" : cuentas.get(String(t.from_account_id)) ?? "";
+      const a = t.kind === "card_payment" ? tarjetas.get(String(t.to_card_id)) ?? ""
+        : t.kind === "loan_principal" ? `${prestamos.get(String(t.to_liability_id)) ?? ""} (capital)` : cuentas.get(String(t.to_account_id)) ?? "";
       items.push({
         id: t.id, tabla: "transfers", guardado: true, fila: t, nombre: `${de} → ${a}`, tipo: "transfer", estado,
         monto: BigInt(Number(t.amount_from_minor ?? 0)), moneda: String(t.currency_from ?? "PEN") as CurrencyCode,
