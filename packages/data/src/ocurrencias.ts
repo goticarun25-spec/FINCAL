@@ -89,7 +89,7 @@ async function cuotaDePrestamo(repo: Repository, r: Record<string, unknown> & { 
   // exige capital + interés + comisión = cuota, así que el capital guardado es el total (R16).
   const sinDesglose = (r.interest_minor === null || r.interest_minor === undefined) && (r.fee_minor === null || r.fee_minor === undefined);
   const estado = r.initial_status === "planned" ? "planned" : "pending";
-  const comun = { currency: String(r.currency), due_date: vence, group_id: grupo };
+  const comun = { due_date: vence, group_id: grupo };
   let creados = 0;
   const partes: { id: string; monto: number; clase: "interest" | "fee" }[] = [];
   if (interes > 0) partes.push({ id: idPrincipal, monto: interes, clase: "interest" });
@@ -107,7 +107,7 @@ async function cuotaDePrestamo(repo: Repository, r: Record<string, unknown> & { 
   for (const [i, parte] of partes.entries()) {
     if (repo.has("movements", parte.id)) continue;
     await repo.upsert("movements", parte.id, {
-      ...comun, direction: "expense", status: estado, amount_minor: parte.monto, source: "account", account_id: String(r.account_id),
+      ...comun, currency: String(r.currency), direction: "expense", status: estado, amount_minor: parte.monto, source: "account", account_id: String(r.account_id),
       liability_id: String(r.liability_id), charge_kind: parte.clase, description: `${String(r.name ?? "Préstamo")} · ${parte.clase === "interest" ? "interés" : "comisión"}`,
       ...(typeof r.category_id === "string" ? { category_id: r.category_id } : { category_id: "0fca0000-0000-4000-8000-00000000010c" }),
       // Solo una parte lleva la regla y la fecha nominal (único por regla y fecha).
