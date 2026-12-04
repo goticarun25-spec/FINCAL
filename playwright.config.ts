@@ -15,6 +15,8 @@ export default defineConfig({
     baseURL: "http://localhost:4173",
     locale: "es-PE",
     timezoneId: "America/Lima",
+    // Sin animaciones: axe mide los colores finales y no un fotograma de la entrada.
+    contextOptions: { reducedMotion: "reduce" },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
