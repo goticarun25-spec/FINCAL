@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Icon } from "./Icon.tsx";
 import { useEnLinea } from "../lib/conexion.ts";
 import { useDatos } from "../lib/datos.tsx";
+import { useSesion } from "../lib/auth.tsx";
 
 /** Indicador de sincronización (estados de la maqueta «Estados de sincronización»). */
 export function EstadoSync() {
@@ -36,6 +37,19 @@ export function EstadoSync() {
   );
 }
 
+/** En celular, Ajustes, Cuentas y Tarjetas se abren desde el avatar (sección 3 de la especificación). */
+function Avatar() {
+  const { session } = useSesion();
+  const correo = session?.user.email ?? "";
+  const iniciales = (correo.split("@")[0] ?? "").replace(/[^a-zA-Z]/g, "").slice(0, 2).toUpperCase() || "?";
+  return (
+    <Link to="/ajustes" aria-label="Ajustes, cuentas y tarjetas"
+      className="press flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-sm font-semibold text-text md:hidden">
+      {iniciales}
+    </Link>
+  );
+}
+
 export function Cabecera({ titulo, subtitulo, children }: { titulo: string; subtitulo?: string; children?: ReactNode }) {
   return (
     <header className="rise flex flex-wrap items-end justify-between gap-4">
@@ -46,6 +60,7 @@ export function Cabecera({ titulo, subtitulo, children }: { titulo: string; subt
       <div className="flex items-center gap-3">
         <EstadoSync />
         {children}
+        <Avatar />
         <Link to="/movimientos/nuevo"
           className="press hidden min-h-10 items-center gap-2.5 rounded-control bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover md:flex">
           + Movimiento

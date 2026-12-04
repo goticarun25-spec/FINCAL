@@ -3,6 +3,7 @@ import { Icon } from "../components/Icon.tsx";
 import { Pagina } from "../components/Pagina.tsx";
 import { useTema, type Tema } from "../lib/theme.ts";
 import { DobleFactor, SesionAjustes } from "./Seguridad.tsx";
+import { Link } from "react-router";
 
 const OPCIONES: { valor: Tema; nombre: string; ayuda: string; vista: [string, string] }[] = [
   { valor: "automatico", nombre: "Automático", ayuda: "Sigue el ajuste de tu celular o computadora: claro de día y oscuro de noche, si así lo tienes configurado.", vista: ["#e8edea", "#0b0f0e"] },
@@ -16,6 +17,14 @@ export function Ajustes() {
   return (
     <Pagina>
       <Cabecera titulo="Ajustes" />
+      <nav aria-label="Más secciones" className="rise grid max-w-xl grid-cols-2 gap-2.5 md:hidden">
+        <Link to="/cuentas" className="press flex min-h-14 items-center gap-3 rounded-card border border-border bg-card px-4 text-sm font-medium text-text">
+          <Icon name="cuentas" className="text-muted" />Cuentas
+        </Link>
+        <Link to="/tarjetas" className="press flex min-h-14 items-center gap-3 rounded-card border border-border bg-card px-4 text-sm font-medium text-text">
+          <Icon name="tarjetas" className="text-muted" />Tarjetas
+        </Link>
+      </nav>
       <fieldset className="rise m-0 flex max-w-xl flex-col gap-3 border-0 p-0">
         <legend className="mb-3 p-0 text-base font-semibold">Apariencia</legend>
         <div role="radiogroup" aria-label="Tema" className="grid grid-cols-3 gap-2.5">
