@@ -84,3 +84,50 @@ test("una tarjeta pasada de su límite no muestra disponible negativo", async ({
   await expect(resumen).not.toContainText("−");
   await expect(page.getByRole("button", { name: /BBVA/ }).first()).toContainText(patron("Pasaste el límite por S/ 500"));
 });
+
+test("compra en cuotas con la pregunta H3, y una compra que ya estaba en la deuda", async ({ page, isMobile }) => {
+  await abrirDemo(page);
+  await ajustes(page, isMobile);
+  await page.getByRole("switch", { name: /Tarjetas de crédito/ }).click();
+  await abrirTarjetas(page, isMobile);
+  await page.getByRole("button", { name: "+ Agregar", exact: true }).click();
+  const h = page.getByRole("dialog", { name: "Agregar tarjeta" });
+  await h.getByLabel("Nombre").fill("Tarjeta principal");
+  await h.getByLabel("Deuda actual").fill("1000");
+  await h.getByRole("button", { name: /Más datos/ }).click();
+  await h.getByLabel("Límite de crédito").fill("5000");
+  await h.getByLabel("Día de cierre").fill("25");
+  await h.getByLabel("Día de pago").fill("5");
+  await h.getByRole("button", { name: "Agregar tarjeta" }).click();
+
+  // Compra de S/ 900 en 3 cuotas, hoy (mismo día que la deuda inicial: pregunta H3 sin respuesta por defecto).
+  await page.getByRole("button", { name: /Tarjeta principal/ }).first().click();
+  await page.getByRole("button", { name: "+ Compra" }).filter({ visible: true }).first().click();
+  const form = page.getByRole("dialog", { name: "Nuevo movimiento" });
+  await page.keyboard.type("900");
+  await expect(form.getByRole("button", { name: /Tarjeta principal/ })).toHaveAttribute("aria-pressed", "true");
+  await form.getByRole("radio", { name: "En cuotas" }).click();
+  await expect(form.getByText(/3 cuotas de S\/\s*300\.00/)).toBeVisible();
+  await form.getByRole("button", { name: "Guardar compra" }).click();
+  await expect(form.getByText("Responde si esta compra ya estaba incluida")).toBeVisible();
+  await form.getByRole("button", { name: "No, súmala" }).click();
+  await form.getByRole("button", { name: "Guardar compra" }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByRole("status").filter({ hasText: "Compra con tarjeta guardada · 3 cuotas" })).toBeVisible();
+
+  const resumen = page.getByRole("region", { name: /Resumen de tarjetas/ });
+  await expect(resumen).toContainText(patron("Deuda totalS/ 1,900.00"));
+  await expect(page.getByRole("button", { name: /Tarjeta principal/ }).first()).toContainText("38 % usado");
+
+  // Una compra de ayer que ya estaba en la deuda inicial: cuenta como gasto, la deuda no cambia.
+  if (isMobile) await page.getByRole("button", { name: /Tarjeta principal/ }).first().click();
+  await page.getByRole("button", { name: "+ Compra" }).filter({ visible: true }).first().click();
+  await page.keyboard.type("200");
+  await form.getByRole("button", { name: "Ayer" }).click();
+  await form.getByRole("button", { name: "Sí, ya estaba" }).click();
+  await form.getByRole("button", { name: "Guardar compra" }).click();
+  await expect(form).toBeHidden();
+  await expect(resumen).toContainText(patron("Deuda totalS/ 1,900.00"));
+  if (isMobile) await page.getByRole("button", { name: /Tarjeta principal/ }).first().click();
+  await expect(page.getByRole("region", { name: "Últimos cargos" }).filter({ visible: true }).first()).toContainText("ya estaba en la deuda");
+});

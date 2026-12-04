@@ -16,6 +16,8 @@ export interface ItemDia {
   readonly estado: Estado;
   readonly atrasado: boolean;
   readonly recurrente: boolean;
+  /** Compra o devolución con tarjeta: no cambia el saldo de las cuentas (R9). */
+  readonly tarjeta?: string;
 }
 
 export interface DatosCalendario {
@@ -64,6 +66,7 @@ export function useCalendario(desde: CivilDate, hasta: CivilDate): DatosCalendar
     const virtuales = virtualOccurrences({ templates: input.data.recurring ?? [], stored: input.data.movements, today: hoy, until: fin }).movements;
     const todos: Movement[] = [...input.data.movements, ...virtuales].filter((m) => m.currency === moneda && m.status !== "cancelled");
     const porId = new Map(todos.map((m) => [m.id, m]));
+    const tarjetas = new Map(fuente.list("credit_cards").map((c) => [c.id, String(c.name ?? "")]));
     const descripcion = new Map(fuente.list("movements").map((m) => [m.id, String(m.description ?? "")]));
     const item = (m: Movement, atrasado: boolean): ItemDia => ({
       id: m.id,
@@ -73,6 +76,7 @@ export function useCalendario(desde: CivilDate, hasta: CivilDate): DatosCalendar
       estado: m.status === "done" ? "done" : m.status === "planned" ? "planned" : "pending",
       atrasado,
       recurrente: m.recurringRuleId !== undefined,
+      ...(m.source === "card" ? { tarjeta: tarjetas.get(m.cardId ?? "") ?? "Tarjeta" } : {}),
     });
 
     const items = new Map<CivilDate, ItemDia[]>();

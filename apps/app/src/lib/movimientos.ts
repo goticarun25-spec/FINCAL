@@ -28,6 +28,10 @@ export interface Item {
   readonly atrasado: boolean;
   readonly reglaId: string | null;
   readonly cuenta: string;
+  /** Tarjeta con la que se compró (o a la que volvió una devolución); null si fue de una cuenta. */
+  readonly tarjeta: string | null;
+  /** Número de cuotas si la compra va en cuotas. */
+  readonly cuotas: number | null;
   readonly categoria: Categoria | undefined;
 }
 
@@ -47,6 +51,8 @@ export function useMovimientos(hasta: string): DatosMovimientos | null {
     const cats = new Map(categorias(fuente).map((c) => [c.id, c]));
     const cuentas = new Map(fuente.list("accounts").map((c) => [c.id, String(c.name ?? "")]));
     const reglas = new Map(fuente.list("recurring_rules").map((r) => [r.id, r]));
+    const tarjetas = new Map(fuente.list("credit_cards").map((c) => [c.id, String(c.name ?? "")]));
+    const planes = new Map(fuente.list("card_installment_plans").map((p) => [String(p.purchase_movement_id), Number(p.n_installments)]));
     const items: Item[] = [];
 
     const agregar = (f: Fila, guardado: boolean) => {
@@ -62,6 +68,8 @@ export function useMovimientos(hasta: string): DatosMovimientos | null {
         estado, monto: BigInt(Number(f.amount_minor ?? 0)), moneda: String(f.currency ?? "PEN") as CurrencyCode,
         fecha, vence, atrasado: estado !== "done" && vence < hoy, reglaId: regla,
         cuenta: cuentas.get(String(f.account_id)) ?? "", categoria: cat,
+        tarjeta: f.source === "card" ? tarjetas.get(String(f.card_id)) ?? "Tarjeta" : null,
+        cuotas: planes.get(f.id) ?? null,
       });
     };
     for (const m of fuente.list("movements")) if (m.status !== "cancelled") agregar(m, true);
@@ -71,7 +79,7 @@ export function useMovimientos(hasta: string): DatosMovimientos | null {
       const r = v.recurringRuleId ? reglas.get(v.recurringRuleId) : undefined;
       agregar({
         id: v.id, direction: v.direction, status: v.status, amount_minor: Number(v.amount), currency: v.currency,
-        source: v.source, account_id: v.accountId, due_date: v.dueDate, recurring_rule_id: v.recurringRuleId,
+        source: v.source, account_id: v.accountId, card_id: v.cardId, due_date: v.dueDate, recurring_rule_id: v.recurringRuleId,
         occurrence_date: v.occurrenceDate, description: r?.name, category_id: r?.category_id,
       }, false);
     }
@@ -86,7 +94,7 @@ export function useMovimientos(hasta: string): DatosMovimientos | null {
         id: t.id, tabla: "transfers", guardado: true, fila: t, nombre: `${de} → ${a}`, tipo: "transfer", estado,
         monto: BigInt(Number(t.amount_from_minor ?? 0)), moneda: String(t.currency_from ?? "PEN") as CurrencyCode,
         fecha: estado === "done" && typeof t.done_date === "string" ? t.done_date : vence, vence,
-        atrasado: estado !== "done" && vence < hoy, reglaId: null, cuenta: de, categoria: TRANSFERENCIA,
+        atrasado: estado !== "done" && vence < hoy, reglaId: null, cuenta: de, tarjeta: null, cuotas: null, categoria: TRANSFERENCIA,
       });
     }
     items.sort((a, b) => b.fecha.localeCompare(a.fecha) || a.nombre.localeCompare(b.nombre));

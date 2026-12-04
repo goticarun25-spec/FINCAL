@@ -9,6 +9,7 @@ import { useTarjetas, type TarjetaVista } from "../lib/tarjetas.ts";
 import { useFuente } from "../lib/calculo.ts";
 import { useDatos } from "../lib/datos.tsx";
 import { useAviso } from "../lib/aviso.tsx";
+import { useNuevoMovimiento } from "../lib/formulario.tsx";
 import { dinero, fecha as fechaCorta } from "../lib/formato.ts";
 
 const claseEntrada = "min-h-11 rounded-control border border-border bg-card px-3 text-base text-text outline-none focus:border-income";
@@ -182,6 +183,7 @@ function Detalle({ t, hoy, onEditar, onCerrar }: { t: TarjetaVista; hoy: CivilDa
   const { fuente } = useFuente();
   const { cambio } = useDatos();
   const avisar = useAviso();
+  const nuevo = useNuevoMovimiento();
   const archivar = async () => {
     if (!fuente) return;
     const estado = t.archivada ? "active" : "archived";
@@ -206,13 +208,32 @@ function Detalle({ t, hoy, onEditar, onCerrar }: { t: TarjetaVista; hoy: CivilDa
       <Uso t={t} />
       <Datos t={t} hoy={hoy} />
       {t.modo === "undated" && t.deuda > 0n && <p className="m-0 text-xs text-muted">Sin día de pago, FINCAL reserva toda la deuda ({dinero(t.sinFecha, t.moneda)}) en lo que puedes gastar. <button type="button" onClick={onEditar} className="cursor-pointer border-0 bg-transparent p-0 text-info underline underline-offset-2">Completar datos</button></p>}
+      {!t.archivada && (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => { onCerrar?.(); nuevo({ tarjeta: t.id, tipo: "expense" }); }}
+            className="press min-h-11 cursor-pointer rounded-control border-0 bg-primary text-sm font-semibold text-on-primary hover:bg-primary-hover">+ Compra</button>
+          <button type="button" onClick={() => { onCerrar?.(); nuevo({ tarjeta: t.id, tipo: "income" }); }}
+            className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text">Devolución</button>
+        </div>
+      )}
+      <section aria-label="Últimos cargos" className="flex flex-col gap-1.5">
+        <h3 className="m-0 text-sm font-semibold">Últimos cargos</h3>
+        {t.cargos.length === 0 && <p className="m-0 text-xs text-muted">Aún no registras compras con esta tarjeta.</p>}
+        {t.cargos.map((c) => (
+          <div key={c.id} className="num flex items-center justify-between gap-3 rounded-control border border-border bg-card px-3 py-2 text-sm">
+            <span className="flex min-w-0 flex-col"><span className="truncate">{c.nombre}</span>
+              <span className="text-xs text-muted">{fechaCorta(c.fecha)}{c.cuotas ? ` · ${c.cuotas} cuotas` : ""}{c.incluida ? " · ya estaba en la deuda" : ""}</span></span>
+            <span className={c.devolucion ? "text-income" : ""}>{dinero(c.devolucion ? c.monto : -c.monto, t.moneda, { signo: c.devolucion })}</span>
+          </div>
+        ))}
+      </section>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={onEditar} className="press flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control border border-border bg-transparent text-sm font-medium text-text"><Icon name="editar" size={16} className="text-muted" />Editar</button>
         <button type="button" onClick={() => void archivar()} disabled={!t.archivada && !t.puedeArchivar}
           className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text disabled:cursor-not-allowed disabled:text-muted">{t.archivada ? "Recuperar" : "Archivar"}</button>
       </div>
       {!t.archivada && !t.puedeArchivar && <p className="m-0 text-xs text-muted">Para archivarla, su deuda y su saldo a favor tienen que estar en cero.</p>}
-      <p className="m-0 text-xs text-muted">Compras, pagos, cuotas y estados de cuenta llegan en los próximos pasos de esta fase.</p>
+      <p className="m-0 text-xs text-muted">Pagos de la tarjeta y estados de cuenta llegan en el siguiente paso de esta fase.</p>
     </div>
   );
 }

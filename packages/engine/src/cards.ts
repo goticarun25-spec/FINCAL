@@ -206,7 +206,7 @@ export function cardMode(card: CreditCard): CardMode {
 }
 
 /** Vencimiento al que se asigna un cargo hecho en `date` (compra de un pago, intereses, disposición). */
-function dueForCharge(card: CreditCard, date: CivilDate): CivilDate {
+export function dueForCharge(card: CreditCard, date: CivilDate): CivilDate {
   const dueDay = card.dueDay as number;
   if (card.closingDay === undefined) return dayOnOrAfter(dueDay, date);
   const close = dayOnOrAfter(card.closingDay, date);
@@ -214,7 +214,7 @@ function dueForCharge(card: CreditCard, date: CivilDate): CivilDate {
 }
 
 /** Vencimiento de la cuota k (1..n) de una compra hecha en `date`. */
-function dueForInstallment(card: CreditCard, date: CivilDate, k: number): CivilDate {
+export function dueForInstallment(card: CreditCard, date: CivilDate, k: number): CivilDate {
   const dueDay = card.dueDay as number;
   if (card.closingDay === undefined) {
     return addDayOccurrences(dueDay, dayAfter(dueDay, date), k - 1);

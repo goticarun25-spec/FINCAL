@@ -32,7 +32,7 @@ const suma = (lista: readonly Item[]) => lista.reduce((t, i) => t + (i.tipo === 
 function Fila({ item, hoy, activo, onElegir }: { item: Item; hoy: CivilDate; activo: boolean; onElegir: () => void }) {
   const [etiqueta, color] = ESTADOS[item.tipo][item.estado];
   const fecha = new Date(`${item.vence}T12:00:00Z`);
-  const cuando = item.estado === "done" ? item.cuenta
+  const cuando = item.estado === "done" ? (item.tarjeta ? `${item.tarjeta}${item.cuotas ? ` · ${item.cuotas} cuotas` : ""}` : item.cuenta)
     : item.atrasado ? `venció ${fecha.getUTCDate()} ${MESES[fecha.getUTCMonth()]!.slice(0, 3)}`
     : item.vence === hoy ? "hoy" : `${DIAS[fecha.getUTCDay()]!.slice(0, 3)} ${fecha.getUTCDate()} ${MESES[fecha.getUTCMonth()]!.slice(0, 3)}`;
   return (
