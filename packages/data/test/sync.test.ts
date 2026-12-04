@@ -311,3 +311,31 @@ test("R13: un pago marcado como realizado no se pierde si otro dispositivo regen
   assert.deepEqual(fila, [{ status: "done", done_date: "2026-12-05" }]);
   assert.equal(tablet.repo.get("movements", diciembre)?.status, "done");
 });
+
+test("Fase 6: préstamo con cuotas guardadas y compra en cuotas pasan las reglas de la base", { skip }, async () => {
+  const user = newUser();
+  const phone = await device(user, "telefono", psqlTransport(DB, user));
+  const account = uuidv7();
+  const prestamo = uuidv7();
+  const regla = uuidv7();
+  const tarjeta = uuidv7();
+  const compra = uuidv7();
+  await phone.repo.upsert("accounts", account, ACCOUNT);
+  await phone.repo.upsert("liabilities", prestamo, { name: "Préstamo personal", currency: "PEN", principal_minor: 500000, received_date: "2026-12-01", account_id: account });
+  await phone.repo.upsert("transfers", uuidv7(), { kind: "loan_disbursement", status: "done", from_liability_id: prestamo, to_account_id: account, amount_from_minor: 500000, amount_to_minor: 500000, currency_from: "PEN", currency_to: "PEN", due_date: "2026-12-01", done_date: "2026-12-01" });
+  await phone.repo.upsert("recurring_rules", regla, {
+    name: "Préstamo personal", direction: "expense", amount_minor: 47000, currency: "PEN", source: "account", account_id: account, liability_id: prestamo,
+    principal_minor: 42000, interest_minor: 4500, fee_minor: 500, frequency: "monthly", interval: 1, by_month_day: 20, weekend_policy: "keep",
+    start_date: "2026-12-20", status: "active", initial_status: "pending",
+  });
+  await generarOcurrencias(phone.repo, "2026-12-04");
+  await phone.repo.upsert("credit_cards", tarjeta, { name: "Visa", currency: "PEN", opening_debt_minor: 0, opening_debt_date: "2026-12-01", closing_day: 20, due_day: 5 });
+  await phone.repo.upsert("movements", compra, { direction: "expense", status: "done", amount_minor: 90000, currency: "PEN", source: "card", card_id: tarjeta, due_date: "2026-12-10", done_date: "2026-12-10", charge_kind: "purchase" });
+  await phone.repo.upsert("card_installment_plans", uuidv7(), { card_id: tarjeta, purchase_movement_id: compra, n_installments: 3, principal_minor: 90000, total_minor: 90000 });
+  const r = await phone.sync.sync();
+  assert.equal(r.error, undefined, String(r.error));
+  assert.equal(phone.repo.rejected().length, 0, JSON.stringify(phone.repo.rejected()));
+  const filas = adminQuery<{ t: number; m: number }[]>(DB,
+    `select (select count(*)::int from public.transfers where to_liability_id = '${prestamo}') as t, (select count(*)::int from public.movements where liability_id = '${prestamo}') as m`);
+  assert.deepEqual(filas, [{ t: 12, m: 24 }]);
+});
