@@ -67,6 +67,6 @@ npm run test:data   # sincronización de punta a punta, cierres forzados y reini
 
 Cloudflare (Workers con archivos estáticos, `wrangler.jsonc`) compila y publica la app en cada cambio:
 
-- Comando de compilación: `npm install --no-audit --no-fund && npm run build:app`
+- Comando de compilación: `rm -rf node_modules && npm install --no-audit --no-fund && npm run build:app` (borra la instalación automática de Cloudflare, que usa bun)
 - Comando de publicación: `npx wrangler deploy`
 - Rama de producción provisional: `fase-4-app` (pasa a `main` cuando se apruebe la fase 4).
