@@ -2,6 +2,7 @@ import { Cabecera } from "../components/Cabecera.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { Pagina } from "../components/Pagina.tsx";
 import { useTema, type Tema } from "../lib/theme.ts";
+import { DobleFactor, SesionAjustes } from "./Seguridad.tsx";
 
 const OPCIONES: { valor: Tema; nombre: string; ayuda: string; vista: [string, string] }[] = [
   { valor: "automatico", nombre: "Automático", ayuda: "Sigue el ajuste de tu celular o computadora: claro de día y oscuro de noche, si así lo tienes configurado.", vista: ["#e8edea", "#0b0f0e"] },
@@ -39,6 +40,11 @@ export function Ajustes() {
           <div><strong className="font-semibold">¿Estás afuera con mucho sol?</strong><div className="text-muted">El tema claro se lee mejor con reflejos en la pantalla.</div></div>
         </div>
       </fieldset>
+      <div className="rise flex max-w-xl flex-col gap-3">
+        <h2 className="m-0 text-base font-semibold">Seguridad y cuenta</h2>
+        <DobleFactor />
+        <SesionAjustes />
+      </div>
     </Pagina>
   );
 }

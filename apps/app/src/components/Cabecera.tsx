@@ -1,19 +1,37 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Icon } from "./Icon.tsx";
 import { useEnLinea } from "../lib/conexion.ts";
+import { useDatos } from "../lib/datos.tsx";
 
 /** Indicador de sincronización (estados de la maqueta «Estados de sincronización»). */
 export function EstadoSync() {
   const enLinea = useEnLinea();
+  const { sincronizando, ultimaSincronizacion, pendientes, error } = useDatos();
+  const [, refrescar] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => refrescar((n) => n + 1), 30_000);
+    return () => window.clearInterval(t);
+  }, []);
+  let punto = "bg-income";
+  let texto = "Sincronizado";
+  if (!enLinea) {
+    punto = "";
+    texto = pendientes > 0 ? `Sin conexión · ${pendientes} por enviar` : "Sin conexión";
+  } else if (sincronizando) {
+    punto = "bg-info";
+    texto = "Sincronizando…";
+  } else if (pendientes > 0 || error) {
+    punto = "bg-warning";
+    texto = pendientes > 0 ? `${pendientes} ${pendientes === 1 ? "cambio" : "cambios"} sin sincronizar` : "No se pudo sincronizar";
+  } else if (ultimaSincronizacion) {
+    const min = Math.floor((Date.now() - ultimaSincronizacion) / 60_000);
+    texto = min < 1 ? "Sincronizado ahora" : `Sincronizado hace ${min} min`;
+  }
   return (
-    <span role="status"
-      className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-2.5 py-1 text-xs text-muted">
-      {enLinea ? (
-        <><span aria-hidden="true" className="size-1.5 rounded-full bg-income" />En línea</>
-      ) : (
-        <><Icon name="sinConexion" size={14} className="text-warning" />Sin conexión</>
-      )}
+    <span role="status" className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-2.5 py-1 text-xs text-muted">
+      {enLinea ? <span aria-hidden="true" className={`size-1.5 rounded-full ${punto}`} /> : <Icon name="sinConexion" size={14} className="text-warning" />}
+      {texto}
     </span>
   );
 }

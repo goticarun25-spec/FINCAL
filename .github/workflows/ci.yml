@@ -56,5 +56,9 @@ jobs:
           node-version: 22
       - name: Migraciones, aislamiento entre usuarios y paridad de saldos con el motor
         run: npm run test:db
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
       - name: Sincronización de punta a punta, cierres forzados y reinicios
         run: npm run test:data
+      - name: Las mismas pruebas de sincronización con la base IndexedDB de la app web
+        run: npm run test:data:idb

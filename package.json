@@ -19,10 +19,12 @@
     "test:db": "supabase/tests/run.sh",
     "test:data": "node --test \"packages/data/test/**/*.test.ts\"",
     "build:app": "npm run build -w @fincal/app",
-    "dev:app": "npm run dev -w @fincal/app"
+    "dev:app": "npm run dev -w @fincal/app",
+    "test:data:idb": "FINCAL_STORE=indexeddb node --test packages/data/test/sync.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.18.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "fake-indexeddb": "^6.0.0"
   }
 }
