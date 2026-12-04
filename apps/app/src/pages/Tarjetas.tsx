@@ -221,7 +221,7 @@ function Detalle({ t, hoy, onEditar, onCerrar, onAccion }: { t: TarjetaVista; ho
           {t.vencimientos.map((v) => {
             const [etq, color] = ESTADO_VENC[v.estado];
             return (
-              <button key={v.fecha} type="button" onClick={() => onAccion("estado", v.fecha)} aria-label={`Estado que vence el ${fechaCorta(v.fecha)}: ${etq}, ${dinero(v.pendiente, t.moneda)} pendiente`}
+              <button key={v.fecha} type="button" onClick={() => onAccion("estado", v.fecha)}
                 className="press num flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-control border border-border bg-card px-3 py-2 text-left text-sm text-text hover:border-border-strong">
                 <span className="flex flex-col"><span>Vence {fechaCorta(v.fecha)}</span>
                   <span className="text-xs text-muted"><span className={color}>{etq}</span>{v.pagado > 0n ? ` · pagaste ${dinero(v.pagado, t.moneda)}` : ""}{v.minimo !== null ? ` · mínimo ${dinero(v.minimo, t.moneda)}` : ""}</span></span>
