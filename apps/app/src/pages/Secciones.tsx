@@ -4,14 +4,6 @@ import { useNuevoMovimiento } from "../lib/formulario.tsx";
 import { Cabecera } from "../components/Cabecera.tsx";
 import { EnConstruccion, Pagina } from "../components/Pagina.tsx";
 
-export function Movimientos() {
-  return (
-    <Pagina>
-      <Cabecera titulo="Movimientos" />
-      <EnConstruccion fase="fase 5" queMostrara="La lista de tus ingresos, gastos y transferencias, con filtros." />
-    </Pagina>
-  );
-}
 /** /movimientos/nuevo: abre el formulario encima de Inicio (atajo y enlaces directos). */
 export function AbrirNuevoMovimiento() {
   const abrir = useNuevoMovimiento();

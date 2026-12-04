@@ -13,7 +13,8 @@ import { Bienvenida } from "./pages/Bienvenida.tsx";
 import { Ajustes } from "./pages/Ajustes.tsx";
 import { Entrar, Legal, NuevaContrasena, Recuperar, Registro, SegundoFactor, Verificar } from "./pages/Cuenta.tsx";
 import { Calendario } from "./pages/Calendario.tsx";
-import { AbrirNuevoMovimiento, Analisis, Cuentas, Movimientos, NoEncontrada, Recurrentes, Tarjetas } from "./pages/Secciones.tsx";
+import { AbrirNuevoMovimiento, Analisis, Cuentas, NoEncontrada, Recurrentes, Tarjetas } from "./pages/Secciones.tsx";
+import { Movimientos } from "./pages/Movimientos.tsx";
 
 const raiz = document.getElementById("root");
 if (!raiz) throw new Error("Falta el elemento #root");

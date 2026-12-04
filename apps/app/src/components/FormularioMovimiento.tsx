@@ -12,6 +12,9 @@ import { Icon } from "./Icon.tsx";
 export interface Inicial {
   fecha?: CivilDate;
   tipo?: "expense" | "income";
+  /** Editar un movimiento guardado o usarlo como base de uno nuevo. */
+  movimiento?: Record<string, unknown> & { id: string };
+  modo?: "editar" | "duplicar";
 }
 
 type Tipo = "expense" | "income";
@@ -44,20 +47,25 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
   const hoy = calculo?.hoy ?? new Date().toISOString().slice(0, 10);
 
   const cuentas = useMemo(() => (fuente?.list("accounts") ?? []).filter((c) => c.status !== "archived"), [fuente]);
-  const [tipo, setTipo] = useState<Tipo>(inicial.tipo ?? "expense");
-  const [texto, setTexto] = useState("");
-  const [descripcion, setDescripcion] = useState("");
-  const [categoria, setCategoria] = useState<string | null>(null);
+  const base = inicial.movimiento;
+  const editando = inicial.modo === "editar" && base !== undefined;
+  const textoBase = typeof base?.amount_minor === "number" ? (base.amount_minor / 100).toFixed(2) : "";
+  const [tipo, setTipo] = useState<Tipo>(inicial.tipo ?? (base?.direction === "income" ? "income" : "expense"));
+  const [texto, setTexto] = useState(textoBase);
+  const [descripcion, setDescripcion] = useState(typeof base?.description === "string" ? base.description : "");
+  const [categoria, setCategoria] = useState<string | null>(typeof base?.category_id === "string" ? base.category_id : null);
   const [todas, setTodas] = useState(false);
-  const [fechaSel, setFecha] = useState<CivilDate>(inicial.fecha ?? hoy);
+  const fechaBase = editando ? String(base.status === "done" && typeof base.done_date === "string" ? base.done_date : base.due_date) : undefined;
+  const [fechaSel, setFecha] = useState<CivilDate>(inicial.fecha ?? fechaBase ?? hoy);
   const [otraFecha, setOtraFecha] = useState(false);
   const [cuenta, setCuenta] = useState<string | null>(() => {
+    if (typeof base?.account_id === "string") return base.account_id;
     const ultima = leerCuenta();
     return cuentas.find((c) => c.id === ultima)?.id ?? cuentas[0]?.id ?? null;
   });
-  const [estimacion, setEstimacion] = useState(false);
-  const [mas, setMas] = useState(false);
-  const [notas, setNotas] = useState("");
+  const [estimacion, setEstimacion] = useState(base?.status === "planned");
+  const [mas, setMas] = useState(typeof base?.notes === "string" && base.notes !== "");
+  const [notas, setNotas] = useState(typeof base?.notes === "string" ? base.notes : "");
   const [repetir, setRepetir] = useState<Repetir>("no");
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -76,8 +84,14 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
   const listaCategorias = useMemo(() => masUsadas(fuente, tipo), [fuente, tipo]);
   const visibles = todas ? listaCategorias : listaCategorias.slice(0, MAX_CHIPS);
   const catElegida: Categoria | undefined = listaCategorias.find((c) => c.id === categoria);
-  const estado = estimacion ? "planned" : fechaSel <= hoy ? "done" : "pending";
-  const porque = estimacion ? "no cambia tu saldo hasta confirmarlo" : fechaSel <= hoy ? "la fecha es hoy o ya pasó" : "la fecha es futura";
+  // Al crear, la fecha decide el estado. Al editar, lo ya pagado sigue pagado y lo pendiente
+  // sigue pendiente (aunque esté atrasado): marcarlo como pagado es otra acción.
+  const estado = estimacion ? "planned"
+    : editando ? (base.status === "done" ? "done" : "pending")
+    : fechaSel <= hoy ? "done" : "pending";
+  const porque = estimacion ? "no cambia tu saldo hasta confirmarlo"
+    : editando ? (estado === "done" ? "ya estaba registrado como hecho" : "márcalo como pagado desde la lista")
+    : fechaSel <= hoy ? "la fecha es hoy o ya pasó" : "la fecha es futura";
   const nombreEstado = { done: tipo === "expense" ? "Pagado" : "Cobrado", pending: tipo === "expense" ? "Por pagar" : "Por cobrar", planned: "Estimación" }[estado];
 
   // Autocompletado: descripciones usadas antes que empiezan como lo escrito.
@@ -130,6 +144,25 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
     if (!cuenta) { setError("Primero necesitas una cuenta. Créala en Cuentas."); return; }
     setGuardando(true);
     setError(null);
+    if (editando) {
+      try {
+        const datos: Record<string, string | number | boolean | null> = { ...fila() };
+        if (estado !== "done") { datos.done_date = null; datos.done_at = null; }
+        if (!descripcion.trim()) datos.description = null;
+        if (!categoria) datos.category_id = null;
+        if (!notas.trim()) datos.notes = null;
+        if (typeof base.recurring_rule_id === "string") datos.is_exception = true;
+        const previo = Object.fromEntries(Object.keys(datos).map((k) => [k, (base[k] as string | number | boolean | undefined) ?? null]));
+        await fuente.upsert("movements", base.id, datos);
+        cambio();
+        onCerrar();
+        avisar({ texto: "Cambios guardados", detalle: descripcion.trim() || catElegida?.nombre || "", deshacer: async () => { await fuente.upsert("movements", base.id, previo); cambio(); } });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+        setGuardando(false);
+      }
+      return;
+    }
     try {
       let regla: string | null = null;
       let id = uuidv7(Date.now());
@@ -189,7 +222,7 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
         className="relative flex max-h-[calc(100dvh-24px)] w-full flex-col gap-3 overflow-y-auto rounded-t-[20px] border-t border-border bg-surface px-4 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] [animation:fincal-sheet_.3s_var(--ease-fincal)_both] md:max-w-md md:rounded-[20px] md:border md:p-6">
         <span aria-hidden="true" className="mx-auto mb-1 block h-1 w-10 rounded-full bg-border-strong md:hidden" />
         <div className="flex items-center justify-between">
-          <h2 id="nuevo-tit" className="m-0 text-base font-semibold">Nuevo movimiento</h2>
+          <h2 id="nuevo-tit" className="m-0 text-base font-semibold">{editando ? "Editar movimiento" : "Nuevo movimiento"}</h2>
           <button type="button" onClick={onCerrar} aria-label="Cerrar"
             className="press flex size-11 cursor-pointer items-center justify-center rounded-full border border-border bg-transparent text-muted"><Icon name="cerrar" size={14} /></button>
         </div>
@@ -265,16 +298,20 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
           <Pildora activo={estimacion} onClick={() => setEstimacion(!estimacion)}>Estimación</Pildora>
         </div>
 
+        {editando && typeof base.recurring_rule_id === "string" && (
+          <p className="m-0 text-xs text-muted">Este cambio es solo para esta fecha. Para cambiar todos los meses, edítalo en Recurrentes.</p>
+        )}
+
         {!mas ? (
-          <button type="button" onClick={() => setMas(true)} className="min-h-11 cursor-pointer self-start border-0 bg-transparent p-0 text-sm text-info">+ Notas y repetir</button>
+          <button type="button" onClick={() => setMas(true)} className="min-h-11 cursor-pointer self-start border-0 bg-transparent p-0 text-sm text-info">{editando ? "+ Notas" : "+ Notas y repetir"}</button>
         ) : (
           <div className="flex flex-col gap-3 rounded-control border border-border p-3">
             <label className="flex flex-col gap-1 text-xs text-muted">Notas
               <textarea value={notas} maxLength={500} rows={2} onChange={(e) => setNotas(e.target.value)}
                 className="rounded-control border border-border bg-card p-3 text-base text-text outline-none focus:border-income" />
             </label>
-            <Segmentado etiqueta="Repetir" valor={repetir} onChange={setRepetir}
-              opciones={[{ valor: "no", texto: "No se repite" }, { valor: "mensual", texto: "Cada mes" }, { valor: "semanal", texto: "Cada semana" }] as const} />
+            {!editando && <Segmentado etiqueta="Repetir" valor={repetir} onChange={setRepetir}
+              opciones={[{ valor: "no", texto: "No se repite" }, { valor: "mensual", texto: "Cada mes" }, { valor: "semanal", texto: "Cada semana" }] as const} />}
             {repetir !== "no" && <p className="m-0 text-xs text-muted">Se crea un {tipo === "expense" ? "gasto" : "ingreso"} fijo desde {fechaCorta(fechaSel)}. Lo cambias o pausas en Recurrentes.</p>}
           </div>
         )}
@@ -296,7 +333,7 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
 
         <button type="submit" disabled={guardando}
           className="press min-h-[52px] cursor-pointer rounded-control border-0 bg-primary text-base font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60">
-          {guardando ? "Guardando…" : tipo === "expense" ? "Guardar gasto" : "Guardar ingreso"}
+          {guardando ? "Guardando…" : editando ? "Guardar cambios" : tipo === "expense" ? "Guardar gasto" : "Guardar ingreso"}
         </button>
       </form>
     </div>
