@@ -1,0 +1,305 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { addDays, computeSnapshot, type CivilDate, type CurrencyCode } from "@fincal/engine";
+import { generarOcurrencias, leerImporte, occurrenceId, toMovement, uuidv7 } from "@fincal/data";
+import { useDatos } from "../lib/datos.tsx";
+import { useCalculo, useFuente } from "../lib/calculo.ts";
+import { masUsadas, type Categoria } from "../lib/categorias.ts";
+import { dinero, fecha as fechaCorta } from "../lib/formato.ts";
+import { useAviso } from "../lib/aviso.tsx";
+import { Aviso, Segmentado } from "./Formulario.tsx";
+import { Icon } from "./Icon.tsx";
+
+export interface Inicial {
+  fecha?: CivilDate;
+  tipo?: "expense" | "income";
+}
+
+type Tipo = "expense" | "income";
+type Repetir = "no" | "mensual" | "semanal";
+const CLAVE_CUENTA = "fincal.ultimaCuenta";
+const MAX_CHIPS = 5;
+
+const leerCuenta = () => { try { return localStorage.getItem(CLAVE_CUENTA); } catch { return null; } };
+const guardarCuenta = (id: string) => { try { localStorage.setItem(CLAVE_CUENTA, id); } catch { /* sin almacenamiento */ } };
+
+function Pildora({ activo, children, onClick, etiqueta }: { activo: boolean; children: React.ReactNode; onClick: () => void; etiqueta?: string }) {
+  return (
+    <button type="button" aria-pressed={activo} aria-label={etiqueta} onClick={onClick}
+      className={`press min-h-11 shrink-0 cursor-pointer rounded-full border px-3.5 text-sm whitespace-nowrap ${activo ? "border-income bg-income/10 font-medium text-text" : "border-border bg-transparent text-soft"}`}>
+      {children}
+    </button>
+  );
+}
+
+/**
+ * Formulario de movimiento (sección 4): importe primero, tipo, descripción con autocompletado,
+ * categorías más usadas, fecha (hoy), última cuenta. El estado se deduce de la fecha y
+ * «Estimación» lo vuelve previsto. Un gasto típico: importe → categoría → Guardar.
+ */
+export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; onCerrar: () => void }) {
+  const { fuente, userId, demo } = useFuente();
+  const { cambio } = useDatos();
+  const calculo = useCalculo();
+  const avisar = useAviso();
+  const hoy = calculo?.hoy ?? new Date().toISOString().slice(0, 10);
+
+  const cuentas = useMemo(() => (fuente?.list("accounts") ?? []).filter((c) => c.status !== "archived"), [fuente]);
+  const [tipo, setTipo] = useState<Tipo>(inicial.tipo ?? "expense");
+  const [texto, setTexto] = useState("");
+  const [descripcion, setDescripcion] = useState("");
+  const [categoria, setCategoria] = useState<string | null>(null);
+  const [todas, setTodas] = useState(false);
+  const [fechaSel, setFecha] = useState<CivilDate>(inicial.fecha ?? hoy);
+  const [otraFecha, setOtraFecha] = useState(false);
+  const [cuenta, setCuenta] = useState<string | null>(() => {
+    const ultima = leerCuenta();
+    return cuentas.find((c) => c.id === ultima)?.id ?? cuentas[0]?.id ?? null;
+  });
+  const [estimacion, setEstimacion] = useState(false);
+  const [mas, setMas] = useState(false);
+  const [notas, setNotas] = useState("");
+  const [repetir, setRepetir] = useState<Repetir>("no");
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const importeRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    importeRef.current?.focus();
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onCerrar(); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onCerrar]);
+
+  const importe = leerImporte(texto);
+  const cuentaFila = cuentas.find((c) => c.id === cuenta);
+  const moneda = (String(cuentaFila?.currency ?? calculo?.input.options.baseCurrency ?? "PEN")) as CurrencyCode;
+  const listaCategorias = useMemo(() => masUsadas(fuente, tipo), [fuente, tipo]);
+  const visibles = todas ? listaCategorias : listaCategorias.slice(0, MAX_CHIPS);
+  const catElegida: Categoria | undefined = listaCategorias.find((c) => c.id === categoria);
+  const estado = estimacion ? "planned" : fechaSel <= hoy ? "done" : "pending";
+  const porque = estimacion ? "no cambia tu saldo hasta confirmarlo" : fechaSel <= hoy ? "la fecha es hoy o ya pasó" : "la fecha es futura";
+  const nombreEstado = { done: tipo === "expense" ? "Pagado" : "Cobrado", pending: tipo === "expense" ? "Por pagar" : "Por cobrar", planned: "Estimación" }[estado];
+
+  // Autocompletado: descripciones usadas antes que empiezan como lo escrito.
+  const sugerencias = useMemo(() => {
+    const q = descripcion.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const vistas = new Set<string>();
+    return (fuente?.list("movements") ?? [])
+      .filter((m) => typeof m.description === "string" && m.direction === tipo)
+      .sort((a, b) => String(b.due_date).localeCompare(String(a.due_date)))
+      .filter((m) => {
+        const d = String(m.description);
+        const k = d.toLowerCase();
+        if (!k.startsWith(q) || k === q || vistas.has(k)) return false;
+        vistas.add(k);
+        return true;
+      })
+      .slice(0, 3);
+  }, [descripcion, fuente, tipo]);
+
+  const fila = (): Record<string, string | number | boolean> => ({
+    direction: tipo,
+    status: estado,
+    ...(descripcion.trim() ? { description: descripcion.trim() } : {}),
+    amount_minor: Number(importe ?? 0n),
+    currency: moneda,
+    source: "account",
+    account_id: cuenta ?? "",
+    ...(categoria ? { category_id: categoria } : {}),
+    due_date: fechaSel,
+    ...(estado === "done" ? { done_date: fechaSel, done_at: new Date().toISOString() } : {}),
+    ...(notas.trim() ? { notes: notas.trim() } : {}),
+    ...(tipo === "income" ? { income_class: catElegida?.clase ?? "ordinary" } : {}),
+  });
+
+  // «Podrás gastar hoy» con este movimiento, calculado por el motor.
+  const despues = useMemo(() => {
+    if (!calculo || importe === null || !cuenta) return null;
+    const m = toMovement({ ...fila(), id: "nuevo" });
+    const data = { ...calculo.input.data, movements: [...calculo.input.data.movements, m] };
+    return computeSnapshot(data, hoy, calculo.input.options).byCurrency[calculo.input.options.baseCurrency]?.available.available ?? null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calculo, importe, cuenta, tipo, estado, fechaSel, moneda]);
+  const antes = calculo?.base?.available.available ?? null;
+
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!fuente || !userId) return;
+    if (importe === null) { setError("Escribe un importe mayor que cero, por ejemplo 35 o 35.50."); importeRef.current?.focus(); return; }
+    if (!cuenta) { setError("Primero necesitas una cuenta. Créala en Cuentas."); return; }
+    setGuardando(true);
+    setError(null);
+    try {
+      let regla: string | null = null;
+      let id = uuidv7(Date.now());
+      const datos = fila();
+      if (repetir !== "no") {
+        regla = uuidv7(Date.now());
+        await fuente.upsert("recurring_rules", regla, {
+          name: descripcion.trim() || catElegida?.nombre || (tipo === "expense" ? "Gasto fijo" : "Ingreso fijo"),
+          direction: tipo, amount_minor: Number(importe), currency: moneda, source: "account", account_id: cuenta,
+          ...(categoria ? { category_id: categoria } : {}),
+          frequency: repetir === "mensual" ? "monthly" : "weekly", interval: 1,
+          ...(repetir === "mensual" ? { by_month_day: Number(fechaSel.slice(8, 10)) } : {}),
+          weekend_policy: "keep", start_date: fechaSel, status: "active",
+          initial_status: estimacion ? "planned" : "pending",
+          ...(tipo === "income" ? { income_class: catElegida?.clase ?? "ordinary" } : {}),
+        });
+        id = await occurrenceId(regla, fechaSel);
+        Object.assign(datos, { recurring_rule_id: regla, occurrence_date: fechaSel });
+      }
+      await fuente.upsert("movements", id, datos);
+      if (regla && !demo) await generarOcurrencias(fuente, hoy);
+      guardarCuenta(cuenta);
+      cambio();
+      onCerrar();
+      const monto = dinero(tipo === "expense" ? -importe : importe, moneda, { signo: tipo === "income" });
+      avisar({
+        texto: `${tipo === "expense" ? "Gasto" : "Ingreso"} guardado${regla ? " · se repite" : ""}`,
+        detalle: `${descripcion.trim() || catElegida?.nombre || ""} ${monto}`.trim(),
+        deshacer: async () => {
+          if (regla) {
+            for (const m of fuente.list("movements")) if (m.recurring_rule_id === regla) await fuente.remove("movements", m.id);
+            await fuente.remove("recurring_rules", regla);
+          } else if (fuente.get("movements", id)) {
+            await fuente.remove("movements", id);
+          }
+          cambio();
+        },
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setGuardando(false);
+    }
+  };
+
+  const fechas: { valor: CivilDate; texto: string }[] = [
+    { valor: hoy, texto: "Hoy" },
+    { valor: addDays(hoy, -1), texto: "Ayer" },
+    ...(inicial.fecha && inicial.fecha !== hoy && inicial.fecha !== addDays(hoy, -1) ? [{ valor: inicial.fecha, texto: fechaCorta(inicial.fecha) }] : []),
+  ];
+  const fechaEnChips = fechas.some((f) => f.valor === fechaSel);
+  const color = tipo === "expense" ? "text-expense" : "text-income";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
+      <button type="button" aria-label="Cerrar sin guardar" onClick={onCerrar} className="absolute inset-0 cursor-default border-0 bg-black/60 [animation:fincal-fade_.2s_ease_both]" />
+      <form onSubmit={guardar} role="dialog" aria-modal="true" aria-labelledby="nuevo-tit" noValidate
+        className="relative flex max-h-[calc(100dvh-24px)] w-full flex-col gap-3 overflow-y-auto rounded-t-[20px] border-t border-border bg-surface px-4 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] [animation:fincal-sheet_.3s_var(--ease-fincal)_both] md:max-w-md md:rounded-[20px] md:border md:p-6">
+        <span aria-hidden="true" className="mx-auto mb-1 block h-1 w-10 rounded-full bg-border-strong md:hidden" />
+        <div className="flex items-center justify-between">
+          <h2 id="nuevo-tit" className="m-0 text-base font-semibold">Nuevo movimiento</h2>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar"
+            className="press flex size-11 cursor-pointer items-center justify-center rounded-full border border-border bg-transparent text-muted"><Icon name="cerrar" size={14} /></button>
+        </div>
+
+        <label htmlFor="importe" className="flex flex-col items-center pt-1">
+          <span className="text-xs text-muted">Importe</span>
+          <span className={`flex items-baseline gap-1.5 ${color}`}>
+            <span className="text-2xl font-medium">{tipo === "expense" ? "−" : "+"}{moneda === "USD" ? "US$" : "S/"}</span>
+            <input id="importe" ref={importeRef} inputMode="decimal" autoComplete="off" placeholder="0.00" value={texto}
+              onChange={(e) => { setTexto(e.target.value); setError(null); }}
+              className={`num w-40 border-0 bg-transparent p-0 text-[40px] leading-tight font-semibold outline-none placeholder:text-border-strong ${color}`} />
+          </span>
+        </label>
+
+        <Segmentado etiqueta="Tipo" valor={tipo} onChange={(v) => { setTipo(v); setCategoria(null); }}
+          opciones={[{ valor: "expense", texto: "Gasto" }, { valor: "income", texto: "Ingreso" }] as const}
+          tono={(v) => (v === "expense" ? "text-expense" : "text-income")} />
+
+        <div className="flex flex-col gap-1">
+          <label htmlFor="descripcion" className="text-xs text-muted">Descripción <span className="text-muted/80">(opcional)</span></label>
+          <input id="descripcion" value={descripcion} maxLength={120} autoComplete="off" placeholder={tipo === "expense" ? "Ej.: Almuerzo" : "Ej.: Pago de cliente"}
+            onChange={(e) => setDescripcion(e.target.value)}
+            className="min-h-11 rounded-control border border-border bg-card px-3 text-base text-text outline-none placeholder:text-muted/70 focus:border-income" />
+          {sugerencias.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1" aria-label="Usados antes">
+              {sugerencias.map((m) => (
+                <button key={m.id} type="button" onClick={() => {
+                  setDescripcion(String(m.description));
+                  if (typeof m.category_id === "string") setCategoria(m.category_id);
+                  if (typeof m.account_id === "string" && cuentas.some((c) => c.id === m.account_id)) setCuenta(m.account_id);
+                  if (!texto && typeof m.amount_minor === "number") setTexto((m.amount_minor / 100).toFixed(2));
+                }} className="press min-h-11 cursor-pointer rounded-full border border-border bg-card px-3 text-sm text-text">
+                  {String(m.description)} <span className="num text-muted">· {dinero(BigInt(Number(m.amount_minor ?? 0)), moneda)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <fieldset className="m-0 min-w-0 border-0 p-0">
+          <legend className="mb-1.5 p-0 text-xs text-muted">Categoría</legend>
+          <div className={`-mx-4 flex gap-2 px-4 ${todas ? "flex-wrap" : "overflow-x-auto [scrollbar-width:none]"}`}>
+            {visibles.map((c) => <Pildora key={c.id} activo={categoria === c.id} onClick={() => setCategoria(categoria === c.id ? null : c.id)}>{c.nombre}</Pildora>)}
+            {!todas && listaCategorias.length > MAX_CHIPS && <Pildora activo={false} onClick={() => setTodas(true)}>Más…</Pildora>}
+          </div>
+        </fieldset>
+
+        <fieldset className="m-0 border-0 p-0">
+          <legend className="mb-1.5 p-0 text-xs text-muted">Fecha</legend>
+          <div className="flex flex-wrap gap-2">
+            {fechas.map((f) => <Pildora key={f.valor} activo={!otraFecha && fechaSel === f.valor} onClick={() => { setOtraFecha(false); setFecha(f.valor); }}>{f.texto}</Pildora>)}
+            <Pildora activo={otraFecha || !fechaEnChips} onClick={() => setOtraFecha(true)}>{!fechaEnChips && !otraFecha ? fechaCorta(fechaSel) : "Otra fecha"}</Pildora>
+          </div>
+          {otraFecha && (
+            <input type="date" aria-label="Otra fecha" value={fechaSel} onChange={(e) => e.target.value && setFecha(e.target.value)}
+              className="mt-2 min-h-11 w-full rounded-control border border-border bg-card px-3 text-base text-text [color-scheme:dark] focus:border-income" />
+          )}
+        </fieldset>
+
+        {cuentas.length > 1 && (
+          <fieldset className="m-0 border-0 p-0">
+            <legend className="mb-1.5 p-0 text-xs text-muted">{tipo === "expense" ? "Pagar con" : "Recibir en"}</legend>
+            <div className="flex flex-wrap gap-2">
+              {cuentas.map((c) => <Pildora key={c.id} activo={cuenta === c.id} onClick={() => setCuenta(c.id)}>{String(c.name)}</Pildora>)}
+            </div>
+          </fieldset>
+        )}
+
+        <div className="flex items-center justify-between gap-2 rounded-control border border-border bg-card py-1.5 pr-1.5 pl-3">
+          <span className="text-sm">
+            <span className="text-muted">Estado:</span> <strong className="font-semibold">{nombreEstado}</strong>
+            <span className="block text-xs text-muted">{porque}</span>
+          </span>
+          <Pildora activo={estimacion} onClick={() => setEstimacion(!estimacion)}>Estimación</Pildora>
+        </div>
+
+        {!mas ? (
+          <button type="button" onClick={() => setMas(true)} className="min-h-11 cursor-pointer self-start border-0 bg-transparent p-0 text-sm text-info">+ Notas y repetir</button>
+        ) : (
+          <div className="flex flex-col gap-3 rounded-control border border-border p-3">
+            <label className="flex flex-col gap-1 text-xs text-muted">Notas
+              <textarea value={notas} maxLength={500} rows={2} onChange={(e) => setNotas(e.target.value)}
+                className="rounded-control border border-border bg-card p-3 text-base text-text outline-none focus:border-income" />
+            </label>
+            <Segmentado etiqueta="Repetir" valor={repetir} onChange={setRepetir}
+              opciones={[{ valor: "no", texto: "No se repite" }, { valor: "mensual", texto: "Cada mes" }, { valor: "semanal", texto: "Cada semana" }] as const} />
+            {repetir !== "no" && <p className="m-0 text-xs text-muted">Se crea un {tipo === "expense" ? "gasto" : "ingreso"} fijo desde {fechaCorta(fechaSel)}. Lo cambias o pausas en Recurrentes.</p>}
+          </div>
+        )}
+
+        {error && <Aviso>{error}</Aviso>}
+
+        {antes !== null && despues !== null && (
+          <div className="num flex items-center justify-between rounded-control border border-income/25 bg-income/8 px-3 py-2.5 text-sm">
+            <span className="text-muted">Podrás gastar hoy</span>
+            {despues === antes ? <span className="text-muted">sigue en <strong className="font-semibold text-text">{dinero(antes, moneda)}</strong></span> : (
+              <span className="flex items-center gap-2">
+                <span className="text-muted line-through">{dinero(antes, moneda)}</span>
+                <span aria-hidden="true" className="text-muted">→</span>
+                <strong className={`text-base font-semibold ${despues < antes ? "text-warning" : "text-income"}`}>{dinero(despues, moneda, { centimos: true })}</strong>
+              </span>
+            )}
+          </div>
+        )}
+
+        <button type="submit" disabled={guardando}
+          className="press min-h-[52px] cursor-pointer rounded-control border-0 bg-primary text-base font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60">
+          {guardando ? "Guardando…" : tipo === "expense" ? "Guardar gasto" : "Guardar ingreso"}
+        </button>
+      </form>
+    </div>
+  );
+}

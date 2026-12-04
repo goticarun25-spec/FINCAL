@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
 import { addDays, type CivilDate, type CurrencyCode, type DayPanel } from "@fincal/engine";
 import { EstadoSync } from "../components/Cabecera.tsx";
 import { Segmentado } from "../components/Formulario.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { cuadriculaMes, lunes, useCalendario, type ItemDia } from "../lib/calendario.ts";
 import { dinero } from "../lib/formato.ts";
+import { useNuevoMovimiento } from "../lib/formulario.tsx";
 
 type Vista = "mes" | "semana" | "dia" | "agenda";
 const VISTAS = [
@@ -82,6 +82,8 @@ function Resumen({ dia, moneda }: { dia: DayPanel | undefined; moneda: CurrencyC
 function PanelDia({ fecha, hoy, dia, items, moneda, onCerrar }: {
   fecha: CivilDate; hoy: CivilDate; dia: DayPanel | undefined; items: readonly ItemDia[]; moneda: CurrencyCode; onCerrar?: () => void;
 }) {
+  const abrirNuevo = useNuevoMovimiento();
+  const abrirDia = (f: CivilDate) => abrirNuevo({ fecha: f });
   const grupos = (["done", "pending", "planned"] as const).map((e) => ({ e, lista: items.filter((i) => i.estado === e) })).filter((g) => g.lista.length > 0);
   const distancia = Math.round((Date.parse(fecha) - Date.parse(hoy)) / 86_400_000);
   return (
@@ -104,7 +106,8 @@ function PanelDia({ fecha, hoy, dia, items, moneda, onCerrar }: {
         </section>
       ))}
       {grupos.length === 0 && <p className="m-0 rounded-card border border-dashed border-border p-4 text-sm text-muted">Sin movimientos este día. El saldo no cambia.</p>}
-      <p className="m-0 text-xs text-muted">Registrar, marcar como pagado y reprogramar llegan en la fase 5.</p>
+      <button type="button" onClick={() => { onCerrar?.(); abrirDia(fecha); }}
+        className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text">+ Movimiento este día</button>
     </div>
   );
 }
@@ -125,6 +128,7 @@ function Leyenda() {
 }
 
 export function Calendario() {
+  const abrir = useNuevoMovimiento();
   const [vista, setVista] = useState<Vista>("mes");
   const [sel, setSel] = useState<CivilDate | null>(null);
   const [mes, setMes] = useState<string | null>(null);
@@ -209,7 +213,7 @@ export function Calendario() {
           <div className="flex items-center gap-2">
             <span className="hidden md:block"><EstadoSync /></span>
             <button type="button" onClick={irHoy} className="press min-h-11 cursor-pointer rounded-full border border-border bg-transparent px-4 text-sm font-medium text-text">Hoy</button>
-            <Link to="/movimientos/nuevo" className="press hidden min-h-10 items-center rounded-control bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover md:flex">+ Movimiento</Link>
+            <button type="button" onClick={() => abrir({ fecha: sel })} className="press hidden min-h-11 cursor-pointer items-center rounded-control border-0 bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover md:flex">+ Movimiento</button>
           </div>
         </header>
         <div className="rise max-w-md"><Segmentado etiqueta="Vista" opciones={VISTAS} valor={vista} onChange={(v) => { setVista(v); setHoja(false); }} /></div>

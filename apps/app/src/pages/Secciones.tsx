@@ -1,3 +1,6 @@
+import { useEffect } from "react";
+import { useNavigate } from "react-router";
+import { useNuevoMovimiento } from "../lib/formulario.tsx";
 import { Cabecera } from "../components/Cabecera.tsx";
 import { EnConstruccion, Pagina } from "../components/Pagina.tsx";
 
@@ -9,13 +12,15 @@ export function Movimientos() {
     </Pagina>
   );
 }
-export function NuevoMovimiento() {
-  return (
-    <Pagina>
-      <Cabecera titulo="Nuevo movimiento" />
-      <EnConstruccion fase="fase 5" queMostrara="El formulario para registrar un gasto en tres toques después de escribir el importe." />
-    </Pagina>
-  );
+/** /movimientos/nuevo: abre el formulario encima de Inicio (atajo y enlaces directos). */
+export function AbrirNuevoMovimiento() {
+  const abrir = useNuevoMovimiento();
+  const navegar = useNavigate();
+  useEffect(() => {
+    abrir();
+    navegar("/", { replace: true });
+  }, [abrir, navegar]);
+  return null;
 }
 export function Recurrentes() {
   return (
