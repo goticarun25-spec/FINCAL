@@ -9,6 +9,7 @@
  */
 import type {
   Account,
+  BalanceAdjustment,
   CivilDate,
   CreditCard,
   CurrencyCode,
@@ -17,6 +18,7 @@ import type {
   RecurringTemplate,
   ReserveConfig,
   SnapshotOptions,
+  Transfer,
 } from "../../engine/src/index.ts";
 import type { Fields, JsonValue } from "./store.ts";
 
@@ -128,6 +130,41 @@ export function toMovement(r: Row): Movement {
   } as Movement);
 }
 
+export function toTransfer(r: Row): Transfer {
+  return defined({
+    id: r.id,
+    kind: (str(r.kind) ?? "internal") as Transfer["kind"],
+    status: (str(r.status) ?? "pending") as Transfer["status"],
+    fromAccountId: str(r.from_account_id),
+    toAccountId: str(r.to_account_id),
+    fromCardId: str(r.from_card_id),
+    toCardId: str(r.to_card_id),
+    fromLiabilityId: str(r.from_liability_id),
+    toLiabilityId: str(r.to_liability_id),
+    amountFrom: minor(r.amount_from_minor),
+    amountTo: minor(r.amount_to_minor),
+    dueDate: date(r.due_date) ?? "1970-01-01",
+    doneDate: date(r.done_date),
+    undivided: bool(r.undivided, false) || undefined,
+  } as Transfer);
+}
+
+/** Conciliación (R17) o ajuste de deuda (P9): solo se insertan, nunca se editan. */
+export function toAdjustment(r: Row): BalanceAdjustment {
+  const kind = r.target_kind === "card" ? "card" : r.target_kind === "liability" ? "liability" : "account";
+  return defined({
+    id: r.id,
+    targetKind: kind,
+    targetId: str(kind === "card" ? r.card_id : kind === "liability" ? r.liability_id : r.account_id) ?? "",
+    date: date(r.date) ?? "1970-01-01",
+    previous: minor(r.previous_minor),
+    next: minor(r.new_minor),
+    delta: minor(r.delta_minor),
+    reason: str(r.reason),
+    compensatesMovementId: str(r.compensates_movement_id),
+  } as BalanceAdjustment);
+}
+
 export function toReserve(settings: Row | undefined): ReserveConfig {
   if (settings?.reserve_mode === "percent") {
     return { mode: "percent", basisPoints: minor(settings.reserve_percent_bp), floor: minor(settings.reserve_floor_minor) };
@@ -153,8 +190,8 @@ export function engineInput(source: RowSource, userId: string): EngineInput {
     data: {
       accounts: source.list("accounts").map(toAccount),
       movements: source.list("movements").map(toMovement),
-      transfers: [],
-      adjustments: [],
+      transfers: source.list("transfers").map(toTransfer),
+      adjustments: source.list("balance_adjustments").map(toAdjustment),
       cards: source.list("credit_cards").map(toCard),
       plans: [],
       liabilities: [],

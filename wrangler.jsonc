@@ -7,5 +7,8 @@
     "directory": "./apps/app/dist",
     // Cualquier dirección de la app (/calendario, /ajustes…) abre index.html y la resuelve React Router.
     "not_found_handling": "single-page-application"
-  }
+  },
+  // Versiones de prueba de las ramas que no son main (wrangler preview): heredan la configuración
+  // de arriba. Sirven para probar una fase antes de aprobarla, sin tocar la app publicada.
+  "previews": {}
 }

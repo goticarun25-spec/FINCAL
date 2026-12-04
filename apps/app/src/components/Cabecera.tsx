@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useNuevoMovimiento } from "../lib/formulario.tsx";
 import { Link } from "react-router";
 import { Icon } from "./Icon.tsx";
 import { useEnLinea } from "../lib/conexion.ts";
@@ -51,6 +52,7 @@ function Avatar() {
 }
 
 export function Cabecera({ titulo, subtitulo, children }: { titulo: string; subtitulo?: string; children?: ReactNode }) {
+  const abrir = useNuevoMovimiento();
   return (
     <header className="rise flex flex-wrap items-end justify-between gap-4">
       <div>
@@ -61,10 +63,10 @@ export function Cabecera({ titulo, subtitulo, children }: { titulo: string; subt
         <EstadoSync />
         {children}
         <Avatar />
-        <Link to="/movimientos/nuevo"
-          className="press hidden min-h-10 items-center gap-2.5 rounded-control bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover md:flex">
+        <button type="button" onClick={() => abrir()}
+          className="press hidden min-h-11 cursor-pointer items-center gap-2.5 rounded-control border-0 bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover md:flex">
           + Movimiento
-        </Link>
+        </button>
       </div>
     </header>
   );

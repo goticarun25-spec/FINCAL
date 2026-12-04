@@ -6,12 +6,19 @@ import { AppShell } from "./layout/AppShell.tsx";
 import { Protegida } from "./layout/Protegida.tsx";
 import { SesionProvider } from "./lib/auth.tsx";
 import { DatosProvider } from "./lib/datos.tsx";
+import { AvisoProvider } from "./lib/aviso.tsx";
+import { FormularioProvider } from "./lib/formulario.tsx";
 import { Inicio } from "./pages/Inicio.tsx";
 import { Bienvenida } from "./pages/Bienvenida.tsx";
 import { Ajustes } from "./pages/Ajustes.tsx";
 import { Entrar, Legal, NuevaContrasena, Recuperar, Registro, SegundoFactor, Verificar } from "./pages/Cuenta.tsx";
 import { Calendario } from "./pages/Calendario.tsx";
-import { Analisis, Cuentas, Movimientos, NoEncontrada, NuevoMovimiento, Recurrentes, Tarjetas } from "./pages/Secciones.tsx";
+import { AbrirNuevoMovimiento, Analisis, NoEncontrada, Tarjetas } from "./pages/Secciones.tsx";
+import { Cuentas } from "./pages/Cuentas.tsx";
+import { Recurrentes } from "./pages/Recurrentes.tsx";
+import { PreguntaProvider } from "./lib/pregunta.tsx";
+import { EleccionProvider } from "./lib/eleccion.tsx";
+import { Movimientos } from "./pages/Movimientos.tsx";
 
 const raiz = document.getElementById("root");
 if (!raiz) throw new Error("Falta el elemento #root");
@@ -20,6 +27,10 @@ createRoot(raiz).render(
   <StrictMode>
     <SesionProvider>
       <DatosProvider>
+        <AvisoProvider>
+        <PreguntaProvider>
+        <EleccionProvider>
+        <FormularioProvider>
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Entrar />} />
@@ -35,7 +46,7 @@ createRoot(raiz).render(
               <Route index element={<Inicio />} />
               <Route path="calendario" element={<Calendario />} />
               <Route path="movimientos" element={<Movimientos />} />
-              <Route path="movimientos/nuevo" element={<NuevoMovimiento />} />
+              <Route path="movimientos/nuevo" element={<AbrirNuevoMovimiento />} />
               <Route path="recurrentes" element={<Recurrentes />} />
               <Route path="analisis" element={<Analisis />} />
               <Route path="cuentas" element={<Cuentas />} />
@@ -45,6 +56,10 @@ createRoot(raiz).render(
             </Route>
           </Routes>
         </BrowserRouter>
+        </FormularioProvider>
+        </EleccionProvider>
+        </PreguntaProvider>
+        </AvisoProvider>
       </DatosProvider>
     </SesionProvider>
   </StrictMode>,

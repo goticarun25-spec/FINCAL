@@ -1,6 +1,7 @@
-import { NavLink, Outlet, Link } from "react-router";
+import { NavLink, Outlet } from "react-router";
 import { Icon } from "../components/Icon.tsx";
 import { PRINCIPALES, SECUNDARIAS, type Seccion } from "./nav.ts";
+import { useNuevoMovimiento } from "../lib/formulario.tsx";
 import { useDatos } from "../lib/datos.tsx";
 
 function Logo({ compacto = false }: { compacto?: boolean }) {
@@ -78,6 +79,7 @@ function FranjaDemo() {
 }
 
 export function AppShell() {
+  const abrir = useNuevoMovimiento();
   return (
     <div className="flex min-h-dvh">
       <BarraLateral />
@@ -85,10 +87,10 @@ export function AppShell() {
         <FranjaDemo />
         <Outlet />
       </main>
-      <Link to="/movimientos/nuevo" aria-label="Nuevo movimiento"
-        className="press fixed right-4 bottom-[92px] z-20 flex size-14 items-center justify-center rounded-2xl bg-primary text-on-primary shadow-[0_8px_24px_rgba(0,0,0,.35)] hover:bg-primary-hover md:hidden">
+      <button type="button" onClick={() => abrir()} aria-label="Nuevo movimiento"
+        className="press fixed right-4 bottom-[92px] z-20 flex size-14 cursor-pointer items-center justify-center rounded-2xl border-0 bg-primary text-on-primary shadow-[0_8px_24px_rgba(0,0,0,.35)] hover:bg-primary-hover md:hidden">
         <Icon name="mas" size={24} strokeWidth={2.4} />
-      </Link>
+      </button>
       <BarraInferior />
     </div>
   );
