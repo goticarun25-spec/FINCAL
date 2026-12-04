@@ -19,6 +19,9 @@ import type {
   ReserveConfig,
   SnapshotOptions,
   Transfer,
+  InstallmentPlan,
+  StatementInfo,
+  Liability,
 } from "../../engine/src/index.ts";
 import type { Fields, JsonValue } from "./store.ts";
 
@@ -162,7 +165,38 @@ export function toAdjustment(r: Row): BalanceAdjustment {
     delta: minor(r.delta_minor),
     reason: str(r.reason),
     compensatesMovementId: str(r.compensates_movement_id),
+    statementDueDate: date(r.statement_due_date),
   } as BalanceAdjustment);
+}
+
+/** Compra en cuotas (R8, P3): la compra es un movimiento de tarjeta; las cuotas las calcula el motor. */
+export function toPlan(r: Row): InstallmentPlan {
+  return {
+    id: r.id,
+    cardId: str(r.card_id) ?? "",
+    purchaseMovementId: str(r.purchase_movement_id) ?? "",
+    count: num(r.n_installments) ?? 2,
+    principal: minor(r.principal_minor),
+    total: minor(r.total_minor),
+  };
+}
+
+/** Datos del banco para un vencimiento: el mínimo a pagar (P4). */
+export function toStatement(r: Row): StatementInfo {
+  return defined({ cardId: str(r.card_id) ?? "", dueDate: date(r.due_date) ?? "1970-01-01", bankMinimum: optMinor(r.bank_minimum_minor) } as StatementInfo);
+}
+
+/** Préstamo (R16): capital recibido, fecha y cuenta donde entró. */
+export function toLiability(r: Row): Liability {
+  return {
+    id: r.id,
+    name: str(r.name) ?? "",
+    currency: (str(r.currency) ?? "PEN") as CurrencyCode,
+    principal: minor(r.principal_minor),
+    receivedDate: date(r.received_date) ?? "1970-01-01",
+    accountId: str(r.account_id) ?? "",
+    status: r.status === "closed" ? "closed" : "active",
+  };
 }
 
 export function toReserve(settings: Row | undefined): ReserveConfig {
@@ -193,8 +227,9 @@ export function engineInput(source: RowSource, userId: string): EngineInput {
       transfers: source.list("transfers").map(toTransfer),
       adjustments: source.list("balance_adjustments").map(toAdjustment),
       cards: source.list("credit_cards").map(toCard),
-      plans: [],
-      liabilities: [],
+      plans: source.list("card_installment_plans").map(toPlan),
+      statements: source.list("card_statements").map(toStatement),
+      liabilities: source.list("liabilities").map(toLiability),
       recurring: rules.map(toTemplate),
     },
     options: {

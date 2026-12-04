@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { addDays, computeSnapshot, type CivilDate, type CurrencyCode } from "@fincal/engine";
-import { dividirRegla, fotoRegla, generarOcurrencias, leerImporte, occurrenceId, restaurarRegla, toMovement, uuidv7, type Fields } from "@fincal/data";
+import { addDays, computeSnapshot, dueForCharge, dueForInstallment, splitInstallments, type CivilDate, type CurrencyCode, type InstallmentPlan } from "@fincal/engine";
+import { dividirRegla, fotoRegla, generarOcurrencias, leerImporte, occurrenceId, restaurarRegla, toCard, toMovement, uuidv7, type Fields } from "@fincal/data";
 import { usePregunta } from "../lib/pregunta.tsx";
 import { useCompensacion } from "../lib/conciliacion.ts";
 import { useDatos } from "../lib/datos.tsx";
@@ -19,6 +19,8 @@ export interface Inicial {
   modo?: "editar" | "duplicar";
   /** Abrir ya como gasto o ingreso fijo (Recurrentes → «+ Nueva»). */
   repetir?: "mensual" | "semanal";
+  /** Abrir con una tarjeta ya elegida (Tarjetas → «Registrar compra»). */
+  tarjeta?: string;
 }
 
 type Tipo = "expense" | "income";
@@ -76,6 +78,15 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [incluido, setIncluido] = useState(false);
+  // Tarjetas (fase 6): pagar con tarjeta, cuotas y la pregunta H3.
+  const tarjetas = useMemo(() => (calculo?.input.cardsEnabled || typeof base?.card_id === "string" || inicial.tarjeta
+    ? (fuente?.list("credit_cards") ?? []).filter((c) => c.status !== "archived" || c.id === base?.card_id) : []), [fuente, calculo, base, inicial.tarjeta]);
+  const [tarjeta, setTarjeta] = useState<string | null>(typeof base?.card_id === "string" ? base.card_id : inicial.tarjeta ?? null);
+  const planBase = useMemo(() => (base ? (fuente?.list("card_installment_plans") ?? []).find((pl) => pl.purchase_movement_id === base.id) : undefined), [fuente, base]);
+  const [enCuotas, setEnCuotas] = useState(planBase !== undefined);
+  const [nCuotas, setNCuotas] = useState(planBase ? String(planBase.n_installments) : "3");
+  const [totalCuotas, setTotalCuotas] = useState(planBase && planBase.total_minor !== planBase.principal_minor ? (Number(planBase.total_minor) / 100).toFixed(2) : "");
+  const [yaIncluida, setYaIncluida] = useState<boolean | null>(base?.affects_balance === false && typeof base?.card_id === "string" ? true : null);
   const importeRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -87,8 +98,26 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
 
   const importe = leerImporte(texto);
   const cuentaFila = cuentas.find((c) => c.id === cuenta);
-  const moneda = (String(cuentaFila?.currency ?? calculo?.input.options.baseCurrency ?? "PEN")) as CurrencyCode;
-  const listaCategorias = useMemo(() => masUsadas(fuente, tipo), [fuente, tipo]);
+  const tarjetaFila = tarjeta ? tarjetas.find((c) => c.id === tarjeta) : undefined;
+  const conTarjeta = tarjetaFila !== undefined;
+  const moneda = (String(tarjetaFila?.currency ?? cuentaFila?.currency ?? calculo?.input.options.baseCurrency ?? "PEN")) as CurrencyCode;
+  const tarjetaMotor = tarjetaFila ? toCard(tarjetaFila) : undefined;
+  // Cuotas: solo compras con una tarjeta que tiene día de pago (R8, P3).
+  const ofreceCuotas = conTarjeta && tipo === "expense" && tarjetaMotor?.dueDay !== undefined;
+  const n = Number(nCuotas);
+  const cuotasValidas = Number.isInteger(n) && n >= 2 && n <= 60;
+  const totalT = totalCuotas.trim() === "" ? importe : leerImporte(totalCuotas);
+  const plan: InstallmentPlan | null = ofreceCuotas && enCuotas && cuotasValidas && importe !== null && totalT !== null && totalT >= importe
+    ? { id: String(planBase?.id ?? "plan-nuevo"), cardId: tarjeta!, purchaseMovementId: base && editando ? base.id : "nuevo", count: n, principal: importe, total: totalT } : null;
+  // H3: compra con fecha igual o anterior a la deuda inicial o al último ajuste de la tarjeta.
+  const corteTarjeta = useMemo(() => {
+    if (!tarjetaFila) return null;
+    const ajustes = (fuente?.list("balance_adjustments") ?? []).filter((a) => a.target_kind === "card" && a.card_id === tarjetaFila.id).map((a) => String(a.date));
+    return [String(tarjetaFila.opening_debt_date ?? ""), ...ajustes].filter(Boolean).sort().at(-1) ?? null;
+  }, [fuente, tarjetaFila]);
+  // Una devolución a la tarjeta resta del gasto de su categoría: se elige entre categorías de gasto.
+  const tipoCategoria = conTarjeta && tipo === "income" ? "expense" : tipo;
+  const listaCategorias = useMemo(() => masUsadas(fuente, tipoCategoria), [fuente, tipoCategoria]);
   const visibles = todas ? listaCategorias : listaCategorias.slice(0, MAX_CHIPS);
   const catElegida: Categoria | undefined = listaCategorias.find((c) => c.id === categoria);
   // Al crear, la fecha decide el estado. Al editar, lo ya pagado sigue pagado y lo pendiente
@@ -100,6 +129,7 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
     : editando ? (estado === "done" ? "ya estaba registrado como hecho" : "márcalo como pagado desde la lista")
     : fechaSel <= hoy ? "la fecha es hoy o ya pasó" : "la fecha es futura";
   const nombreEstado = { done: tipo === "expense" ? "Pagado" : "Cobrado", pending: tipo === "expense" ? "Por pagar" : "Por cobrar", planned: "Estimación" }[estado];
+  const nombreEstadoTarjeta = { done: "Registrada", pending: "Programada", planned: "Estimación" }[estado];
 
   // Autocompletado: descripciones usadas antes que empiezan como lo escrito.
   const sugerencias = useMemo(() => {
@@ -122,38 +152,74 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
   // R17: un movimiento realizado con fecha igual o anterior a la última conciliación de su cuenta.
   const conciliada = useMemo(() => (fuente?.list("balance_adjustments") ?? [])
     .filter((a) => a.target_kind === "account" && a.account_id === cuenta).map((a) => String(a.date)).sort().at(-1) ?? null, [fuente, cuenta]);
-  const preguntaConciliacion = !editando && conciliada !== null && estado === "done" && fechaSel <= conciliada;
+  const preguntaH3 = conTarjeta && tipo === "expense" && corteTarjeta !== null && fechaSel <= corteTarjeta && (!editando || base.affects_balance === false || String(base.card_id ?? "") !== tarjeta);
+  const preguntaConciliacion = !conTarjeta && !editando && conciliada !== null && estado === "done" && fechaSel <= conciliada;
   const fila = (): Record<string, string | number | boolean> => ({
     ...(preguntaConciliacion && incluido ? { affects_balance: false, included_in: "reconciliation" } : {}),
+    ...(preguntaH3 && yaIncluida ? { affects_balance: false, included_in: corteTarjeta === String(tarjetaFila?.opening_debt_date ?? "") ? "opening" : "adjustment" } : {}),
     direction: tipo,
     status: estado,
     ...(descripcion.trim() ? { description: descripcion.trim() } : {}),
     amount_minor: Number(importe ?? 0n),
     currency: moneda,
-    source: "account",
-    account_id: cuenta ?? "",
+    ...(conTarjeta ? { source: "card", card_id: tarjeta!, charge_kind: tipo === "expense" ? "purchase" : "refund" } : { source: "account", account_id: cuenta ?? "" }),
     ...(categoria ? { category_id: categoria } : {}),
     due_date: fechaSel,
     ...(estado === "done" ? { done_date: fechaSel, done_at: new Date().toISOString() } : {}),
     ...(notas.trim() ? { notes: notas.trim() } : {}),
-    ...(tipo === "income" ? { income_class: catElegida?.clase ?? "ordinary" } : {}),
+    ...(tipo === "income" && !conTarjeta ? { income_class: catElegida?.clase ?? "ordinary" } : {}),
   });
 
   // «Podrás gastar hoy» con este movimiento, calculado por el motor.
   const despues = useMemo(() => {
-    if (!calculo || importe === null || !cuenta) return null;
-    const m = toMovement({ ...fila(), id: "nuevo" });
-    const data = { ...calculo.input.data, movements: [...calculo.input.data.movements, m] };
+    if (!calculo || importe === null || (!cuenta && !conTarjeta)) return null;
+    const id = editando ? base.id : "nuevo";
+    const m = toMovement({ ...fila(), id });
+    const planes = calculo.input.data.plans.filter((pl) => pl.purchaseMovementId !== id);
+    const data = { ...calculo.input.data, movements: [...calculo.input.data.movements.filter((x) => x.id !== id), m], plans: plan ? [...planes, plan] : planes };
     return computeSnapshot(data, hoy, calculo.input.options).byCurrency[calculo.input.options.baseCurrency]?.available.available ?? null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calculo, importe, cuenta, tipo, estado, fechaSel, moneda]);
+  }, [calculo, importe, cuenta, tipo, estado, fechaSel, moneda, tarjeta, plan?.count, plan?.total, yaIncluida, preguntaH3]);
+  // Cuándo se paga: primera cuota o el vencimiento de la compra (con día de pago).
+  const vencimientoTarjeta = tarjetaMotor?.dueDay !== undefined && tipo === "expense"
+    ? (plan ? dueForInstallment(tarjetaMotor, fechaSel, 1) : dueForCharge(tarjetaMotor, fechaSel)) : null;
+  const partes = plan ? splitInstallments(plan.total, plan.count) : null;
+
+  const copiaPlan = (pl: Record<string, unknown>, movimientoId: string) => ({
+    card_id: String(pl.card_id), purchase_movement_id: movimientoId, n_installments: Number(pl.n_installments),
+    principal_minor: Number(pl.principal_minor), total_minor: Number(pl.total_minor),
+  });
+  /** Guarda, cambia o quita el plan de cuotas de una compra. Devuelve cómo deshacerlo. */
+  const guardarPlan = async (movimientoId: string): Promise<() => Promise<void>> => {
+    if (!fuente) return async () => {};
+    const previo = (fuente.list("card_installment_plans") ?? []).find((pl) => pl.purchase_movement_id === movimientoId);
+    if (plan) {
+      const id = previo?.id ?? uuidv7(Date.now());
+      const campos = { card_id: plan.cardId, purchase_movement_id: movimientoId, n_installments: plan.count, principal_minor: Number(plan.principal), total_minor: Number(plan.total) };
+      await fuente.upsert("card_installment_plans", id, campos);
+      return async () => {
+        if (previo) await fuente.upsert("card_installment_plans", id, copiaPlan(previo, movimientoId));
+        else await fuente.remove("card_installment_plans", id);
+      };
+    }
+    if (previo) {
+      await fuente.remove("card_installment_plans", previo.id);
+      return async () => { await fuente.upsert("card_installment_plans", previo.id, copiaPlan(previo, movimientoId)); };
+    }
+    return async () => {};
+  };
   const antes = calculo?.base?.available.available ?? null;
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
     if (!fuente || !userId) return;
     if (importe === null) { setError("Escribe un importe mayor que cero, por ejemplo 35 o 35.50."); importeRef.current?.focus(); return; }
-    if (!cuenta) { setError("Primero necesitas una cuenta. Créala en Cuentas."); return; }
+    if (!cuenta && !conTarjeta) { setError("Primero necesitas una cuenta. Créala en Cuentas."); return; }
+    if (preguntaH3 && yaIncluida === null) { setError("Responde si esta compra ya estaba incluida en la deuda de la tarjeta."); return; }
+    if (ofreceCuotas && enCuotas) {
+      if (!cuotasValidas) { setError("Las cuotas van de 2 a 60."); return; }
+      if (totalT === null || (importe !== null && totalT < importe)) { setError("El total con intereses no puede ser menor que el precio."); return; }
+    }
     setGuardando(true);
     setError(null);
     if (editando) {
@@ -163,6 +229,8 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
         if (!descripcion.trim()) datos.description = null;
         if (!categoria) datos.category_id = null;
         if (!notas.trim()) datos.notes = null;
+        if (conTarjeta) { datos.account_id = null; } else { datos.card_id = null; datos.charge_kind = null; }
+        if (!(preguntaH3 && yaIncluida) && !(preguntaConciliacion && incluido) && base.affects_balance === false && base.included_in !== "reconciliation") { datos.affects_balance = true; datos.included_in = null; }
         const regla = typeof base.recurring_rule_id === "string" ? base.recurring_rule_id : null;
         // ¿Solo este pago o también los siguientes? (solo si cambia algo que la regla tiene)
         const deRegla: Fields = {};
@@ -170,7 +238,8 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
           if (Number(importe) !== Number(base.amount_minor)) deRegla.amount_minor = Number(importe);
           if ((descripcion.trim() || null) !== ((base.description as string | undefined) ?? null) && descripcion.trim()) deRegla.name = descripcion.trim();
           if ((categoria ?? null) !== ((base.category_id as string | undefined) ?? null)) deRegla.category_id = categoria;
-          if (cuenta !== base.account_id) deRegla.account_id = cuenta;
+          if (!conTarjeta && cuenta !== base.account_id) deRegla.account_id = cuenta;
+          if (conTarjeta && tarjeta !== base.card_id) deRegla.card_id = tarjeta;
         }
         if (regla && Object.keys(deRegla).length > 0) {
           const alcance = await preguntar({
@@ -196,10 +265,11 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
         const despues = await compensar(base.id, datos, descripcion.trim() || catElegida?.nombre || "Este movimiento");
         if (despues === null) { setGuardando(false); return; }
         await fuente.upsert("movements", base.id, datos);
+        const deshacerPlan = await guardarPlan(base.id);
         const deshacerAjuste = await despues();
         cambio();
         onCerrar();
-        avisar({ texto: "Cambios guardados", detalle: descripcion.trim() || catElegida?.nombre || "", deshacer: async () => { await fuente.upsert("movements", base.id, previo); await deshacerAjuste(); cambio(); } });
+        avisar({ texto: "Cambios guardados", detalle: descripcion.trim() || catElegida?.nombre || "", deshacer: async () => { await deshacerPlan(); await fuente.upsert("movements", base.id, previo); await deshacerAjuste(); cambio(); } });
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
         setGuardando(false);
@@ -214,7 +284,8 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
         regla = uuidv7(Date.now());
         await fuente.upsert("recurring_rules", regla, {
           name: descripcion.trim() || catElegida?.nombre || (tipo === "expense" ? "Gasto fijo" : "Ingreso fijo"),
-          direction: tipo, amount_minor: Number(importe), currency: moneda, source: "account", account_id: cuenta,
+          direction: tipo, amount_minor: Number(importe), currency: moneda,
+          ...(conTarjeta ? { source: "card", card_id: tarjeta } : { source: "account", account_id: cuenta }),
           ...(categoria ? { category_id: categoria } : {}),
           frequency: repetir === "mensual" ? "monthly" : "weekly", interval: 1,
           ...(repetir === "mensual" ? { by_month_day: Number(fechaSel.slice(8, 10)) } : {}),
@@ -226,19 +297,21 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
         Object.assign(datos, { recurring_rule_id: regla, occurrence_date: fechaSel });
       }
       await fuente.upsert("movements", id, datos);
+      await guardarPlan(id);
       if (regla && !demo) await generarOcurrencias(fuente, hoy);
-      guardarCuenta(cuenta);
+      if (cuenta && !conTarjeta) guardarCuenta(cuenta);
       cambio();
       onCerrar();
       const monto = dinero(tipo === "expense" ? -importe : importe, moneda, { signo: tipo === "income" });
       avisar({
-        texto: `${tipo === "expense" ? "Gasto" : "Ingreso"} guardado${regla ? " · se repite" : ""}`,
+        texto: `${conTarjeta ? (tipo === "expense" ? "Compra con tarjeta" : "Devolución") : tipo === "expense" ? "Gasto" : "Ingreso"} guardad${conTarjeta ? "a" : "o"}${plan ? ` · ${plan.count} cuotas` : ""}${regla ? " · se repite" : ""}`,
         detalle: `${descripcion.trim() || catElegida?.nombre || ""} ${monto}`.trim(),
         deshacer: async () => {
           if (regla) {
             for (const m of fuente.list("movements")) if (m.recurring_rule_id === regla) await fuente.remove("movements", m.id);
             await fuente.remove("recurring_rules", regla);
           } else if (fuente.get("movements", id)) {
+            for (const pl of fuente.list("card_installment_plans")) if (pl.purchase_movement_id === id) await fuente.remove("card_installment_plans", pl.id);
             await fuente.remove("movements", id);
           }
           cambio();
@@ -324,18 +397,70 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
           )}
         </fieldset>
 
-        {cuentas.length > 1 && (
+        {(cuentas.length > 1 || tarjetas.length > 0) && (
           <fieldset className="m-0 border-0 p-0">
             <legend className="mb-1.5 p-0 text-xs text-muted">{tipo === "expense" ? "Pagar con" : "Recibir en"}</legend>
             <div className="flex flex-wrap gap-2">
-              {cuentas.map((c) => <Pildora key={c.id} activo={cuenta === c.id} onClick={() => setCuenta(c.id)}>{String(c.name)}</Pildora>)}
+              {cuentas.map((c) => <Pildora key={c.id} activo={!conTarjeta && cuenta === c.id} onClick={() => { setCuenta(c.id); setTarjeta(null); }}>{String(c.name)}</Pildora>)}
+              {tarjetas.map((c) => (
+                <Pildora key={c.id} activo={tarjeta === c.id} onClick={() => { setTarjeta(c.id); setYaIncluida(null); }}>
+                  <span className="flex items-center gap-1.5"><Icon name="tarjetas" size={14} className="text-info" />{String(c.name)}</span>
+                </Pildora>
+              ))}
             </div>
+            {conTarjeta && (
+              <p className="m-0 mt-1.5 text-xs text-muted">{tipo === "expense"
+                ? <>No sale de tus cuentas: sube la deuda de la tarjeta{vencimientoTarjeta && !plan ? <>, y se paga el <strong className="font-medium text-text">{fechaCorta(vencimientoTarjeta)}</strong></> : ""}.</>
+                : "Devolución del comercio: baja la deuda de la tarjeta y resta del gasto de su categoría."}</p>
+            )}
+          </fieldset>
+        )}
+
+        {ofreceCuotas && (
+          <div className="flex flex-col gap-2">
+            <Segmentado etiqueta="Forma de pago" valor={enCuotas ? "cuotas" : "uno"} onChange={(v) => setEnCuotas(v === "cuotas")}
+              opciones={[{ valor: "uno", texto: "En 1 pago" }, { valor: "cuotas", texto: "En cuotas" }] as const} />
+            {enCuotas && (
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-1 text-xs text-muted">Número de cuotas
+                  <input value={nCuotas} inputMode="numeric" maxLength={2} onChange={(e) => setNCuotas(e.target.value.replace(/\D/g, ""))}
+                    className="num min-h-11 rounded-control border border-border bg-card px-3 text-base text-text outline-none focus:border-income" />
+                </label>
+                <label className="flex flex-col gap-1 text-xs text-muted">Total con intereses
+                  <input value={totalCuotas} inputMode="decimal" placeholder={importe !== null ? (Number(importe) / 100).toFixed(2) : "Sin intereses"} onChange={(e) => setTotalCuotas(e.target.value)}
+                    className="num min-h-11 rounded-control border border-border bg-card px-3 text-base text-text outline-none placeholder:text-muted/70 focus:border-income" />
+                </label>
+              </div>
+            )}
+            {enCuotas && plan && partes && vencimientoTarjeta && (
+              <p className="m-0 text-xs text-muted">
+                {plan.count} cuotas de <strong className="num font-medium text-text">{dinero(partes[0]!, moneda, { centimos: true })}</strong>; la primera se paga el {fechaCorta(vencimientoTarjeta)}.
+                {plan.total > plan.principal && <> Los intereses ({dinero(plan.total - plan.principal, moneda, { centimos: true })}) cuentan como gasto de «Intereses y comisiones».</>}
+              </p>
+            )}
+            {enCuotas && importe !== null && totalT !== null && totalT < importe && <span className="text-xs text-warning">El total con intereses no puede ser menor que el precio.</span>}
+          </div>
+        )}
+        {conTarjeta && tipo === "expense" && tarjetaMotor?.dueDay === undefined && (
+          <p className="-mt-1 m-0 text-xs text-muted">Para pagar en cuotas, agrega el día de pago de la tarjeta en Tarjetas.</p>
+        )}
+
+        {preguntaH3 && (
+          <fieldset className="m-0 flex flex-col gap-2 rounded-control border border-warning/30 bg-warning/8 p-3">
+            <legend className="sr-only">Deuda de la tarjeta</legend>
+            <span className="text-sm">¿Esta compra ya estaba incluida en la deuda que registraste el {fechaCorta(corteTarjeta!)}?</span>
+            <div className="flex gap-2">
+              <Pildora activo={yaIncluida === false} onClick={() => { setYaIncluida(false); setError(null); }}>No, súmala</Pildora>
+              <Pildora activo={yaIncluida === true} onClick={() => { setYaIncluida(true); setError(null); }}>Sí, ya estaba</Pildora>
+            </div>
+            {yaIncluida === true && <span className="text-xs text-muted">Cuenta en Análisis, pero la deuda no cambia.</span>}
+            {yaIncluida === false && <span className="text-xs text-muted">La deuda de la tarjeta sube.</span>}
           </fieldset>
         )}
 
         <div className="flex items-center justify-between gap-2 rounded-control border border-border bg-card py-1.5 pr-1.5 pl-3">
           <span className="text-sm">
-            <span className="text-muted">Estado:</span> <strong className="font-semibold">{nombreEstado}</strong>
+            <span className="text-muted">Estado:</span> <strong className="font-semibold">{conTarjeta ? nombreEstadoTarjeta : nombreEstado}</strong>
             <span className="block text-xs text-muted">{porque}</span>
           </span>
           <Pildora activo={estimacion} onClick={() => setEstimacion(!estimacion)}>Estimación</Pildora>
@@ -353,7 +478,7 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
               <textarea value={notas} maxLength={500} rows={2} onChange={(e) => setNotas(e.target.value)}
                 className="rounded-control border border-border bg-card p-3 text-base text-text outline-none focus:border-income" />
             </label>
-            {!editando && <Segmentado etiqueta="Repetir" valor={repetir} onChange={setRepetir}
+            {!editando && !(conTarjeta && tipo === "income") && <Segmentado etiqueta="Repetir" valor={repetir} onChange={setRepetir}
               opciones={[{ valor: "no", texto: "No se repite" }, { valor: "mensual", texto: "Cada mes" }, { valor: "semanal", texto: "Cada semana" }] as const} />}
             {repetir !== "no" && <p className="m-0 text-xs text-muted">Se crea un {tipo === "expense" ? "gasto" : "ingreso"} fijo desde {fechaCorta(fechaSel)}. Lo cambias o pausas en Recurrentes.</p>}
           </div>
@@ -388,7 +513,7 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
 
         <button type="submit" disabled={guardando}
           className="press min-h-[52px] cursor-pointer rounded-control border-0 bg-primary text-base font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60">
-          {guardando ? "Guardando…" : editando ? "Guardar cambios" : tipo === "expense" ? "Guardar gasto" : "Guardar ingreso"}
+          {guardando ? "Guardando…" : editando ? "Guardar cambios" : conTarjeta ? (tipo === "expense" ? "Guardar compra" : "Guardar devolución") : tipo === "expense" ? "Guardar gasto" : "Guardar ingreso"}
         </button>
       </form>
     </div>

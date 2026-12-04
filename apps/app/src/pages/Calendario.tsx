@@ -67,7 +67,7 @@ function Fila({ item, moneda, queda }: { item: ItemDia; moneda: CurrencyCode; qu
       <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-surface"><Marca item={item} tam={9} /></span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className={`truncate text-sm font-medium ${previsto ? "italic" : ""}`}>{item.nombre}</span>
-        <span className="text-xs text-muted"><span className={item.atrasado ? "text-warning" : color}>{item.atrasado ? "Atrasado" : ESTADOS[item.tipo][item.estado][0]}</span>{item.recurrente ? " · se repite" : ""}</span>
+        <span className="text-xs text-muted"><span className={item.atrasado ? "text-warning" : color}>{item.atrasado ? "Atrasado" : ESTADOS[item.tipo][item.estado][0]}</span>{item.recurrente ? " · se repite" : ""}{item.tarjeta ? ` · con ${item.tarjeta}` : ""}</span>
       </span>
       <span className="flex flex-col items-end">
         <span className={`num text-sm font-semibold ${color} ${previsto ? "italic" : ""}`}>

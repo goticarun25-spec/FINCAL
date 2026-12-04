@@ -62,6 +62,8 @@ export function DetalleMovimiento({ item, hoy, onCerrar }: { item: Item; hoy: Ci
         <dt className="text-muted">Estado</dt><dd className={`m-0 flex items-center justify-end gap-2 ${color}`}><MarcaEstado item={item} />{etiqueta}</dd>
         <dt className="text-muted">{pendiente ? "Vence" : "Fecha"}</dt><dd className="m-0 text-right">{fechaCorta(pendiente ? item.vence : item.fecha)}</dd>
         {item.cuenta && <><dt className="text-muted">Cuenta</dt><dd className="m-0 text-right">{item.cuenta}</dd></>}
+        {item.tarjeta && <><dt className="text-muted">Tarjeta</dt><dd className="m-0 text-right">{item.tarjeta}{item.cuotas ? ` · ${item.cuotas} cuotas` : ""}</dd></>}
+        {item.tarjeta && item.fila.affects_balance === false && <><dt className="text-muted">Deuda</dt><dd className="m-0 text-right">Ya estaba incluida</dd></>}
         {!esTransferencia && <><dt className="text-muted">Categoría</dt><dd className="m-0 text-right">{item.categoria?.nombre ?? "Sin categoría"}</dd></>}
         {item.reglaId && <><dt className="text-muted">Se repite</dt><dd className="m-0 text-right">Sí · gasto fijo</dd></>}
         {typeof item.fila.notes === "string" && item.fila.notes && <><dt className="text-muted">Notas</dt><dd className="m-0 text-right">{item.fila.notes}</dd></>}

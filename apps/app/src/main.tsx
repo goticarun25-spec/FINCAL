@@ -13,7 +13,9 @@ import { Bienvenida } from "./pages/Bienvenida.tsx";
 import { Ajustes } from "./pages/Ajustes.tsx";
 import { Entrar, Legal, NuevaContrasena, Recuperar, Registro, SegundoFactor, Verificar } from "./pages/Cuenta.tsx";
 import { Calendario } from "./pages/Calendario.tsx";
-import { AbrirNuevoMovimiento, Analisis, NoEncontrada, Tarjetas } from "./pages/Secciones.tsx";
+import { AbrirNuevoMovimiento, Analisis, NoEncontrada } from "./pages/Secciones.tsx";
+import { Tarjetas } from "./pages/Tarjetas.tsx";
+import { Prestamos } from "./pages/Prestamos.tsx";
 import { Cuentas } from "./pages/Cuentas.tsx";
 import { Recurrentes } from "./pages/Recurrentes.tsx";
 import { PreguntaProvider } from "./lib/pregunta.tsx";
@@ -51,6 +53,7 @@ createRoot(raiz).render(
               <Route path="analisis" element={<Analisis />} />
               <Route path="cuentas" element={<Cuentas />} />
               <Route path="tarjetas" element={<Tarjetas />} />
+              <Route path="prestamos" element={<Prestamos />} />
               <Route path="ajustes" element={<Ajustes />} />
               <Route path="*" element={<NoEncontrada />} />
             </Route>

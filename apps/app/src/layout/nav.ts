@@ -19,4 +19,5 @@ export const PRINCIPALES: Seccion[] = [
 export const SECUNDARIAS: Seccion[] = [
   { ruta: "/cuentas", nombre: "Cuentas", icono: "cuentas" },
   { ruta: "/tarjetas", nombre: "Tarjetas", icono: "tarjetas" },
+  { ruta: "/prestamos", nombre: "Préstamos", icono: "billetera" },
 ];

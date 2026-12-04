@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import {
-  addDays, computeSnapshot, dayOfWeek, endOfMonth, virtualOccurrences,
+  addDays, cardSchedule, computeSnapshot, dayOfWeek, endOfMonth, virtualOccurrences,
   type CivilDate, type CurrencyCode, type DayPanel, type Minor, type Movement,
 } from "@fincal/engine";
 import { engineInput } from "@fincal/data";
@@ -16,6 +16,8 @@ export interface ItemDia {
   readonly estado: Estado;
   readonly atrasado: boolean;
   readonly recurrente: boolean;
+  /** Compra o devolución con tarjeta: no cambia el saldo de las cuentas (R9). */
+  readonly tarjeta?: string;
 }
 
 export interface DatosCalendario {
@@ -64,6 +66,8 @@ export function useCalendario(desde: CivilDate, hasta: CivilDate): DatosCalendar
     const virtuales = virtualOccurrences({ templates: input.data.recurring ?? [], stored: input.data.movements, today: hoy, until: fin }).movements;
     const todos: Movement[] = [...input.data.movements, ...virtuales].filter((m) => m.currency === moneda && m.status !== "cancelled");
     const porId = new Map(todos.map((m) => [m.id, m]));
+    const tarjetas = new Map(fuente.list("credit_cards").map((c) => [c.id, String(c.name ?? "")]));
+    const prestamos = new Map(fuente.list("liabilities").map((c) => [c.id, String(c.name ?? "")]));
     const descripcion = new Map(fuente.list("movements").map((m) => [m.id, String(m.description ?? "")]));
     const item = (m: Movement, atrasado: boolean): ItemDia => ({
       id: m.id,
@@ -73,6 +77,7 @@ export function useCalendario(desde: CivilDate, hasta: CivilDate): DatosCalendar
       estado: m.status === "done" ? "done" : m.status === "planned" ? "planned" : "pending",
       atrasado,
       recurrente: m.recurringRuleId !== undefined,
+      ...(m.source === "card" ? { tarjeta: tarjetas.get(m.cardId ?? "") ?? "Tarjeta" } : {}),
     });
 
     const items = new Map<CivilDate, ItemDia[]>();
@@ -101,15 +106,29 @@ export function useCalendario(desde: CivilDate, hasta: CivilDate): DatosCalendar
     // (las atrasadas, hoy). No son ingreso ni gasto.
     const cuentas = new Map(fuente.list("accounts").map((c) => [c.id, String(c.name ?? "")]));
     for (const t of fuente.list("transfers")) {
-      if (t.status === "cancelled" || t.kind !== "internal" || t.currency_from !== moneda) continue;
+      if (t.status === "cancelled" || !["internal", "card_payment", "card_cash_advance", "loan_disbursement", "loan_principal"].includes(String(t.kind)) || t.currency_from !== moneda) continue;
       const hecha = t.status === "done";
       const vence = String(t.due_date);
       const fecha = hecha && typeof t.done_date === "string" ? t.done_date : vence < hoy ? hoy : vence;
       agregar(fecha, {
-        id: t.id, nombre: `${cuentas.get(String(t.from_account_id)) ?? ""} → ${cuentas.get(String(t.to_account_id)) ?? ""}`,
+        id: t.id,
+        nombre: `${t.kind === "card_cash_advance" ? tarjetas.get(String(t.from_card_id)) ?? "" : t.kind === "loan_disbursement" ? prestamos.get(String(t.from_liability_id)) ?? "" : cuentas.get(String(t.from_account_id)) ?? ""} → ${t.kind === "card_payment" ? tarjetas.get(String(t.to_card_id)) ?? "" : t.kind === "loan_principal" ? `${prestamos.get(String(t.to_liability_id)) ?? ""} (capital)` : cuentas.get(String(t.to_account_id)) ?? ""}`,
         monto: BigInt(Number(t.amount_from_minor ?? 0)), tipo: "transfer",
         estado: hecha ? "done" : t.status === "planned" ? "planned" : "pending", atrasado: !hecha && vence < hoy, recurrente: false,
       });
+    }
+
+    // Pagos previstos de tarjeta (R9): flujos del motor que aún no son un pago programado.
+    for (const d of base?.days ?? []) {
+      if (d.date < hoy) continue;
+      for (const id of d.flowIds) {
+        const [tarjeta, vence] = id.split(":");
+        if (!vence || !tarjetas.has(tarjeta!) || porId.has(id)) continue;
+        const c = input.data.cards.find((x) => x.id === tarjeta);
+        if (!c) continue;
+        const pago = cardSchedule(c, input.data, hoy, 400).projectedPayments.find((p) => p.id === id);
+        if (pago) agregar(d.date, { id, nombre: `Pago de ${tarjetas.get(tarjeta!)} (previsto)`, monto: pago.amount, tipo: "transfer", estado: "pending", atrasado: false, recurrente: false });
+      }
     }
 
     const aperturas = input.data.accounts.filter((a) => a.currency === moneda).map((a) => a.openingDate).sort();
