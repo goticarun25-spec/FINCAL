@@ -12,7 +12,7 @@ export interface ItemDia {
   readonly id: string;
   readonly nombre: string;
   readonly monto: Minor;
-  readonly tipo: "income" | "expense";
+  readonly tipo: "income" | "expense" | "transfer";
   readonly estado: Estado;
   readonly atrasado: boolean;
   readonly recurrente: boolean;
@@ -96,6 +96,21 @@ export function useCalendario(desde: CivilDate, hasta: CivilDate): DatosCalendar
     }
     // Previstos (estimaciones): no forman parte del saldo confirmado, se muestran en su fecha.
     for (const m of todos) if (m.status === "planned" && m.dueDate >= hoy) agregar(m.dueDate, item(m, false));
+
+    // Transferencias entre cuentas (R10): hechas en su fecha real; pendientes en su vencimiento
+    // (las atrasadas, hoy). No son ingreso ni gasto.
+    const cuentas = new Map(fuente.list("accounts").map((c) => [c.id, String(c.name ?? "")]));
+    for (const t of fuente.list("transfers")) {
+      if (t.status === "cancelled" || t.kind !== "internal" || t.currency_from !== moneda) continue;
+      const hecha = t.status === "done";
+      const vence = String(t.due_date);
+      const fecha = hecha && typeof t.done_date === "string" ? t.done_date : vence < hoy ? hoy : vence;
+      agregar(fecha, {
+        id: t.id, nombre: `${cuentas.get(String(t.from_account_id)) ?? ""} → ${cuentas.get(String(t.to_account_id)) ?? ""}`,
+        monto: BigInt(Number(t.amount_from_minor ?? 0)), tipo: "transfer",
+        estado: hecha ? "done" : t.status === "planned" ? "planned" : "pending", atrasado: !hecha && vence < hoy, recurrente: false,
+      });
+    }
 
     const aperturas = input.data.accounts.filter((a) => a.currency === moneda).map((a) => a.openingDate).sort();
     return { hoy, moneda, dias, items, desdeMes: (aperturas[0] ?? hoy).slice(0, 7) };

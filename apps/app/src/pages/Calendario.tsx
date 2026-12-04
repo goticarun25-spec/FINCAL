@@ -39,6 +39,9 @@ const mover = (mes: string, n: number) => {
 
 /** Marca de un movimiento: triángulo = entra dinero, círculo = sale; contorno punteado = previsto. */
 function Marca({ item, tam = 7 }: { item: ItemDia; tam?: number }) {
+  if (item.tipo === "transfer") {
+    return <span aria-hidden="true" className="shrink-0 rotate-45" style={{ width: tam - 1, height: tam - 1, background: item.estado === "done" ? "var(--color-muted)" : "var(--color-info)" }} />;
+  }
   const color = item.tipo === "income"
     ? item.estado === "pending" ? "var(--color-info)" : "var(--color-income)"
     : item.estado === "pending" ? "var(--color-warning)" : "var(--color-expense)";
@@ -68,7 +71,7 @@ function Fila({ item, moneda, queda }: { item: ItemDia; moneda: CurrencyCode; qu
       </span>
       <span className="flex flex-col items-end">
         <span className={`num text-sm font-semibold ${color} ${previsto ? "italic" : ""}`}>
-          {dinero(ingreso ? item.monto : -item.monto, moneda, { signo: ingreso })}
+          {item.tipo === "transfer" ? dinero(item.monto, moneda) : dinero(ingreso ? item.monto : -item.monto, moneda, { signo: ingreso })}
         </span>
         {queda !== undefined && <span className="num text-xs text-muted">queda {dinero(queda, moneda)}</span>}
       </span>
@@ -132,7 +135,7 @@ function PanelDia({ fecha, hoy, dia, items, moneda, onCerrar }: {
 }
 
 function Leyenda() {
-  const muestra = (tipo: "income" | "expense", estado: "done" | "pending" | "planned") => ({ id: "", nombre: "", monto: 0n, tipo, estado, atrasado: false, recurrente: false });
+  const muestra = (tipo: "income" | "expense" | "transfer", estado: "done" | "pending" | "planned") => ({ id: "", nombre: "", monto: 0n, tipo, estado, atrasado: false, recurrente: false });
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-muted md:justify-start">
       <span className="flex items-center gap-1.5"><Marca item={muestra("income", "done")} />Ingreso</span>
@@ -140,6 +143,7 @@ function Leyenda() {
       <span className="flex items-center gap-1.5"><Marca item={muestra("income", "pending")} />Cobro pendiente</span>
       <span className="flex items-center gap-1.5"><Marca item={muestra("expense", "pending")} />Pago pendiente</span>
       <span className="flex items-center gap-1.5"><Marca item={muestra("expense", "planned")} />Previsto</span>
+      <span className="flex items-center gap-1.5"><Marca item={muestra("transfer", "done")} />Transferencia</span>
       <span className="hidden items-center gap-1.5 md:flex"><span className="h-2.5 w-3.5 rounded-[3px] bg-warning/15" />Bajo la reserva</span>
       <span className="hidden items-center gap-1.5 md:flex"><span className="h-2.5 w-3.5 rounded-[3px] border border-expense" />Saldo negativo</span>
     </div>
@@ -313,7 +317,7 @@ export function Calendario() {
           <section className="rise flex max-w-2xl flex-col gap-2">
             <div className="num flex justify-between rounded-card border border-border bg-card px-4 py-3 text-sm"><span className="text-muted">Saldo inicial</span><span>{dinero(queda, moneda)}</span></div>
             {(items.get(sel) ?? []).map((i) => {
-              if (i.estado !== "planned") queda += i.tipo === "income" ? i.monto : -i.monto;
+              if (i.estado !== "planned" && i.tipo !== "transfer") queda += i.tipo === "income" ? i.monto : -i.monto;
               return <Fila key={i.id} item={i} moneda={moneda} queda={queda} />;
             })}
             {(items.get(sel) ?? []).length === 0 && <p className="m-0 rounded-card border border-dashed border-border p-4 text-sm text-muted">Sin movimientos este día.</p>}

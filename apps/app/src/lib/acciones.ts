@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { dividirRegla, fotoRegla, generarOcurrencias, restaurarRegla } from "@fincal/data";
 import { usePregunta } from "./pregunta.tsx";
+import { useCompensacion } from "./conciliacion.ts";
 import { useCalculo } from "./calculo.ts";
 import type { CivilDate } from "@fincal/engine";
 import { useDatos } from "./datos.tsx";
@@ -18,6 +19,7 @@ export function useAcciones() {
   const abrir = useNuevoMovimiento();
   const preguntar = usePregunta();
   const calculo = useCalculo();
+  const compensar = useCompensacion();
 
   const aplicar = useCallback(async (item: Item, cambios: Record<string, string | number | boolean | null>, texto: string) => {
     if (!fuente) return;
@@ -25,11 +27,14 @@ export function useAcciones() {
     const id = tabla === "movements" ? await asegurarGuardado(fuente, item) : item.id;
     const fila = fuente.get(tabla, id) ?? item.fila;
     const previo = camposPrevios({ ...fila, id }, Object.keys(cambios));
+    const despues = tabla === "movements" ? await compensar(id, cambios, item.nombre) : async () => async () => {};
+    if (despues === null) return;
     await fuente.upsert(tabla, id, cambios);
+    const deshacerAjuste = await despues();
     cambio();
     const monto = dinero(item.tipo === "expense" ? -item.monto : item.monto, item.moneda, { signo: item.tipo === "income" });
-    avisar({ texto, detalle: `${item.nombre} ${monto}`, deshacer: async () => { await fuente.upsert(tabla, id, previo); cambio(); } });
-  }, [fuente, cambio, avisar]);
+    avisar({ texto, detalle: `${item.nombre} ${monto}`, deshacer: async () => { await fuente.upsert(tabla, id, previo); await deshacerAjuste(); cambio(); } });
+  }, [fuente, cambio, avisar, compensar]);
 
   return {
     pagar: (item: Item, el: CivilDate) => aplicar(item, { status: "done", done_date: el, ...(item.tabla === "movements" ? { done_at: new Date().toISOString() } : {}) },

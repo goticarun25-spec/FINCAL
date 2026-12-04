@@ -10,6 +10,9 @@
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   --color-bg: #0b0f0e;
+  --color-google: #131314;
+  --color-google-borde: #8e918f;
+  --color-google-texto: #e3e3e3;
   --color-surface: #121816;
   --color-card: #18211d;
   --color-hover: #1c2621;
@@ -54,6 +57,9 @@
 /* Tema claro: elegido a mano, o automático cuando el dispositivo está en claro. */
 :root[data-theme="claro"] {
   --color-bg: #e8edea;
+  --color-google: #ffffff;
+  --color-google-borde: #747775;
+  --color-google-texto: #1f1f1f;
   --color-surface: #f1f4f2;
   --color-card: #f8faf9;
   --color-hover: #edf1ef;
@@ -72,6 +78,9 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="oscuro"]) {
     --color-bg: #e8edea;
+    --color-google: #ffffff;
+    --color-google-borde: #747775;
+    --color-google-texto: #1f1f1f;
     --color-surface: #f1f4f2;
     --color-card: #f8faf9;
     --color-hover: #edf1ef;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { addDays, computeSnapshot, type CivilDate, type CurrencyCode } from "@fincal/engine";
 import { dividirRegla, fotoRegla, generarOcurrencias, leerImporte, occurrenceId, restaurarRegla, toMovement, uuidv7, type Fields } from "@fincal/data";
 import { usePregunta } from "../lib/pregunta.tsx";
+import { useCompensacion } from "../lib/conciliacion.ts";
 import { useDatos } from "../lib/datos.tsx";
 import { useCalculo, useFuente } from "../lib/calculo.ts";
 import { masUsadas, type Categoria } from "../lib/categorias.ts";
@@ -48,6 +49,7 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
   const calculo = useCalculo();
   const avisar = useAviso();
   const preguntar = usePregunta();
+  const compensar = useCompensacion();
   const hoy = calculo?.hoy ?? new Date().toISOString().slice(0, 10);
 
   const cuentas = useMemo(() => (fuente?.list("accounts") ?? []).filter((c) => c.status !== "archived"), [fuente]);
@@ -191,10 +193,13 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
         }
         if (regla) datos.is_exception = true;
         const previo = Object.fromEntries(Object.keys(datos).map((k) => [k, (base[k] as string | number | boolean | undefined) ?? null]));
+        const despues = await compensar(base.id, datos, descripcion.trim() || catElegida?.nombre || "Este movimiento");
+        if (despues === null) { setGuardando(false); return; }
         await fuente.upsert("movements", base.id, datos);
+        const deshacerAjuste = await despues();
         cambio();
         onCerrar();
-        avisar({ texto: "Cambios guardados", detalle: descripcion.trim() || catElegida?.nombre || "", deshacer: async () => { await fuente.upsert("movements", base.id, previo); cambio(); } });
+        avisar({ texto: "Cambios guardados", detalle: descripcion.trim() || catElegida?.nombre || "", deshacer: async () => { await fuente.upsert("movements", base.id, previo); await deshacerAjuste(); cambio(); } });
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
         setGuardando(false);

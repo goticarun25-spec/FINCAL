@@ -17,6 +17,7 @@ import { AbrirNuevoMovimiento, Analisis, NoEncontrada, Tarjetas } from "./pages/
 import { Cuentas } from "./pages/Cuentas.tsx";
 import { Recurrentes } from "./pages/Recurrentes.tsx";
 import { PreguntaProvider } from "./lib/pregunta.tsx";
+import { EleccionProvider } from "./lib/eleccion.tsx";
 import { Movimientos } from "./pages/Movimientos.tsx";
 
 const raiz = document.getElementById("root");
@@ -28,6 +29,7 @@ createRoot(raiz).render(
       <DatosProvider>
         <AvisoProvider>
         <PreguntaProvider>
+        <EleccionProvider>
         <FormularioProvider>
         <BrowserRouter>
           <Routes>
@@ -55,6 +57,7 @@ createRoot(raiz).render(
           </Routes>
         </BrowserRouter>
         </FormularioProvider>
+        </EleccionProvider>
         </PreguntaProvider>
         </AvisoProvider>
       </DatosProvider>
