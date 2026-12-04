@@ -26,7 +26,7 @@ test("activar, agregar dos tarjetas y ver sus cifras", async ({ page, isMobile }
   await expect(modulo).toHaveAttribute("aria-checked", "true");
   await abrirTarjetas(page, isMobile);
 
-  await page.getByRole("button", { name: "+ Agregar" }).click();
+  await page.getByRole("button", { name: "+ Agregar", exact: true }).click();
   let h = page.getByRole("dialog", { name: "Agregar tarjeta" });
   await h.getByLabel("Nombre").fill("4111 1111 1111 1111");
   await h.getByLabel("Deuda actual").fill("1000");
@@ -39,7 +39,7 @@ test("activar, agregar dos tarjetas y ver sus cifras", async ({ page, isMobile }
   await h.getByLabel("Día de pago").fill("5");
   await h.getByRole("button", { name: "Agregar tarjeta" }).click();
 
-  await page.getByRole("button", { name: "+ Agregar" }).click();
+  await page.getByRole("button", { name: "+ Agregar", exact: true }).click();
   h = page.getByRole("dialog", { name: "Agregar tarjeta" });
   await h.getByLabel("Nombre").fill("Tarjeta compras");
   await h.getByLabel("Deuda actual").fill("450");
