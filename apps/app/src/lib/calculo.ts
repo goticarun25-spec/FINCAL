@@ -46,6 +46,14 @@ export function useCalculo(): Calculo | null {
     const nombres = new Map<string, string>();
     for (const r of fuente.list("recurring_rules")) nombres.set(r.id, String(r.name ?? ""));
     for (const m of fuente.list("movements")) nombres.set(m.id, String(m.description ?? ""));
+    // Pagos previstos de tarjeta (id «tarjeta:fecha») y transferencias de tarjetas y préstamos.
+    const tarjetas = new Map(fuente.list("credit_cards").map((c) => [c.id, String(c.name ?? "")]));
+    const prestamos = new Map(fuente.list("liabilities").map((l) => [l.id, String(l.name ?? "")]));
+    for (const [id, n] of tarjetas) nombres.set(id, `Pago de ${n}`);
+    for (const t of fuente.list("transfers")) {
+      if (t.kind === "card_payment") nombres.set(t.id, `Pago de ${tarjetas.get(String(t.to_card_id)) ?? "tarjeta"}`);
+      else if (t.kind === "loan_principal") nombres.set(t.id, `Cuota ${prestamos.get(String(t.to_liability_id)) ?? "préstamo"} (capital)`);
+    }
     return { input, snapshot, hoy, base: snapshot.byCurrency[input.options.baseCurrency], nombres };
   }, [fuente, userId, version, demo]);
 }
