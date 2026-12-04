@@ -23,6 +23,6 @@ verificación de correo y doble factor; tema oscuro y claro.
 | Inicio en celular: «Próximos pagos» antes del gráfico y cifras en cuadrícula de 2×2 | 7 |
 | Gráfico con escala y valor de cada día al tocarlo | 7 |
 | Confirmación «Gasto guardado · Deshacer» y vibración suave | 5 |
-| Calendario en computadora: atenuar el saldo de los días sin cambios | 4 |
+| Calendario en computadora: atenuar el saldo de los días sin cambios | 5 (no se hizo en la 4) |
 | Tarjetas en computadora | 6 |
-| Botón de Google con su logotipo oficial | 4 |
+| Botón de Google con su logotipo oficial | 5 (no se hizo en la 4) |
