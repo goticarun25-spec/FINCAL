@@ -51,14 +51,16 @@ test("activar, agregar dos tarjetas y ver sus cifras", async ({ page, isMobile }
   await expect(resumen).toContainText(patron("Deuda sin fechaS/ 450"));
   await expect(page.getByRole("button", { name: /Tarjeta principal/ }).first()).toContainText("20 % usado");
 
-  // La deuda sin fecha se reserva completa: el disponible baja S/ 450 (P8); la otra vence después.
+  // La deuda de hoy de la principal vence el 5 (S/ 1,000) y la sin fecha se reserva completa (P8):
+  // con S/ 850 libres, el disponible queda en S/ 0 y faltan S/ 600 (estado de riesgo de las maquetas).
+  await expect(resumen).toContainText(patron("Próximo pagoS/ 1,000"));
   await irA(page, "Inicio");
-  await expect(page.getByText(patron("S/ 400.00", "^", "$")).first()).toBeVisible();
+  await expect(page.getByText(patron("S/ 0.00", "^", "$")).first()).toBeVisible();
 
   // Apagar el módulo: desaparece del menú, pero la reserva sigue (D8).
   await ajustes(page, isMobile);
   await page.getByRole("switch", { name: /Tarjetas de crédito/ }).click();
   if (!isMobile) await expect(page.getByRole("navigation", { name: "Secciones" }).getByRole("link", { name: "Tarjetas" })).toHaveCount(0);
   await irA(page, "Inicio");
-  await expect(page.getByText(patron("S/ 400.00", "^", "$")).first()).toBeVisible();
+  await expect(page.getByText(patron("S/ 0.00", "^", "$")).first()).toBeVisible();
 });
