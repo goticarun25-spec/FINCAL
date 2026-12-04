@@ -71,3 +71,39 @@ export function LogoCuenta() {
     <span aria-hidden="true" className="flex size-[72px] items-center justify-center self-center rounded-[20px] bg-primary text-[34px] font-semibold text-on-primary shadow-[0_0_24px_-6px_rgba(54,217,150,.4)] lg:hidden">F</span>
   );
 }
+
+/** Selector segmentado (reemplaza a los menús desplegables del sistema). */
+export function Segmentado<T extends string>({ etiqueta, opciones, valor, onChange, tono }: {
+  etiqueta: string;
+  opciones: readonly { valor: T; texto: string }[];
+  valor: T;
+  onChange: (v: T) => void;
+  tono?: (v: T) => string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={etiqueta}
+      className="grid gap-0.5 rounded-[10px] border border-border bg-surface p-[3px]"
+      style={{ gridTemplateColumns: `repeat(${opciones.length}, minmax(0, 1fr))` }}>
+      {opciones.map((o) => {
+        const activo = o.valor === valor;
+        return (
+          <button key={o.valor} type="button" role="radio" aria-checked={activo} onClick={() => onChange(o.valor)}
+            className={`press min-h-10 cursor-pointer rounded-control border-0 px-2 text-sm ${activo ? `bg-border font-semibold ${tono?.(o.valor) ?? "text-text"}` : "bg-transparent text-muted hover:text-text"}`}>
+            {o.texto}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Campo de texto compacto, con el mismo estilo que Campo, para formularios en tarjetas. */
+export function Entrada({ etiqueta, ...input }: { etiqueta: string } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <label className="flex min-w-0 flex-col gap-1 text-xs text-muted">
+      {etiqueta}
+      <input {...input}
+        className={`min-h-11 min-w-0 rounded-[10px] border border-border bg-surface px-3 text-base text-text outline-none placeholder:text-muted/70 focus:border-income ${input.className ?? ""}`} />
+    </label>
+  );
+}

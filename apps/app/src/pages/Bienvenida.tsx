@@ -2,15 +2,23 @@ import { useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { addDays, endOfMonth, makeDateClamped, parseDate, parseDecimal, todayInTimeZone, type CurrencyCode } from "@fincal/engine";
 import { uuidv7 } from "@fincal/data";
-import { Aviso, Boton, BotonSecundario, Campo } from "../components/Formulario.tsx";
-import { Icon } from "../components/Icon.tsx";
+import { Aviso, Boton, BotonSecundario, Campo, Entrada, Segmentado } from "../components/Formulario.tsx";
+import { Icon, type NombreIcono } from "../components/Icon.tsx";
 import { useSesion } from "../lib/auth.tsx";
 import { useDatos } from "../lib/datos.tsx";
 import { VERSION_TERMINOS } from "../lib/config.ts";
 import { dinero } from "../lib/formato.ts";
 
 type Tipo = "income" | "expense";
-interface Fijo { clave: number; tipo: Tipo; nombre: string; monto: string; dia: string }
+type Frecuencia = "monthly" | "semimonthly";
+interface Fijo { clave: number; tipo: Tipo; nombre: string; monto: string; frecuencia: Frecuencia; dia: string; dia1: string; dia2: string }
+
+const TIPOS_CUENTA: { valor: string; texto: string; icono: NombreIcono; ayuda: string }[] = [
+  { valor: "banco", texto: "Banco", icono: "cuentas", ayuda: "Cuenta de ahorro o corriente" },
+  { valor: "efectivo", texto: "Efectivo", icono: "billetera", ayuda: "Lo que llevas encima" },
+  { valor: "billetera", texto: "Billetera digital", icono: "tarjetas", ayuda: "Yape, Plin u otra" },
+  { valor: "ahorro", texto: "Ahorros", icono: "escudo", ayuda: "No cuenta para gastar" },
+];
 
 const ZONA = (() => {
   try {
@@ -86,9 +94,9 @@ export function Bienvenida() {
   const [tarjetas, setTarjetas] = useState<null | boolean>(null);
   const [tarjeta, setTarjeta] = useState({ nombre: "", deuda: "" });
   const [fijos, setFijos] = useState<Fijo[]>([
-    { clave: 1, tipo: "income", nombre: "Sueldo", monto: "", dia: "" },
-    { clave: 2, tipo: "expense", nombre: "Alquiler", monto: "", dia: "" },
-    { clave: 3, tipo: "expense", nombre: "Luz, agua e internet", monto: "", dia: "" },
+    { clave: 1, tipo: "income", nombre: "Sueldo", monto: "", frecuencia: "monthly", dia: "", dia1: "15", dia2: "31" },
+    { clave: 2, tipo: "expense", nombre: "Alquiler", monto: "", frecuencia: "monthly", dia: "", dia1: "15", dia2: "31" },
+    { clave: 3, tipo: "expense", nombre: "Luz, agua e internet", monto: "", frecuencia: "monthly", dia: "", dia1: "15", dia2: "31" },
   ]);
   const [reserva, setReserva] = useState<{ modo: "fixed" | "percent"; monto: string; porcentaje: string }>({ modo: "fixed", monto: "", porcentaje: "10" });
   const [error, setError] = useState<string | null>(null);
@@ -114,8 +122,13 @@ export function Bienvenida() {
     if (paso === 4) {
       for (const f of fijos) {
         if (!f.monto.trim()) continue;
-        const d = Number(f.dia);
-        if (!f.nombre.trim() || importe(f.monto) === null || !(d >= 1 && d <= 31)) return setError(`Revisa «${f.nombre || "sin nombre"}»: nombre, monto y día del mes (1 a 31).`);
+        const dias = f.frecuencia === "semimonthly" ? [Number(f.dia1), Number(f.dia2)] : [Number(f.dia)];
+        const diasOk = dias.every((d) => d >= 1 && d <= 31) && (dias.length === 1 || dias[0]! < dias[1]!);
+        if (!f.nombre.trim() || importe(f.monto) === null || !diasOk) {
+          return setError(f.frecuencia === "semimonthly"
+            ? `Revisa «${f.nombre || "sin nombre"}»: nombre, monto y los dos días de pago (el primero antes que el segundo).`
+            : `Revisa «${f.nombre || "sin nombre"}»: nombre, monto y día del mes (1 a 31).`);
+        }
       }
     }
     setPaso(paso + 1);
@@ -155,13 +168,18 @@ export function Bienvenida() {
         for (const f of fijos) {
           const monto = importe(f.monto);
           if (!monto || monto <= 0n) continue;
+          const quincenal = f.frecuencia === "semimonthly";
           const dia = Number(f.dia);
+          const d1 = Number(f.dia1);
+          const d2 = Number(f.dia2);
+          const inicio = quincenal ? [proximaFecha(hoy, d1), proximaFecha(hoy, d2)].sort()[0]! : proximaFecha(hoy, dia);
           const principal = f.tipo === "income" && !principalAsignado;
           if (principal) principalAsignado = true;
           await repo.upsert("recurring_rules", uuidv7(), {
             name: f.nombre.trim().slice(0, 60), direction: f.tipo, amount_minor: Number(monto), currency: moneda,
-            source: "account", account_id: cuentaId, frequency: "monthly", interval: 1, by_month_day: dia,
-            weekend_policy: "keep", start_date: proximaFecha(hoy, dia), status: "active", initial_status: "pending",
+            source: "account", account_id: cuentaId, frequency: f.frecuencia, interval: 1,
+            ...(quincenal ? { semimonthly_days: [d1, d2] } : { by_month_day: dia }),
+            weekend_policy: "keep", start_date: inicio, status: "active", initial_status: "pending",
             is_primary_income: principal, ...(f.tipo === "income" ? { income_class: "ordinary" } : {}),
           });
         }
@@ -233,16 +251,18 @@ export function Bienvenida() {
             {!sinCuenta && (
               <>
                 <Campo etiqueta="Nombre" value={cuenta.nombre} maxLength={40} onChange={(e) => setCuenta({ ...cuenta, nombre: e.target.value })} />
-                <label className="flex flex-col gap-1.5 text-sm text-soft">Tipo
-                  <select value={cuenta.tipo} onChange={(e) => setCuenta({ ...cuenta, tipo: e.target.value })}
-                    className="min-h-12 rounded-[10px] border border-border bg-card px-3 text-base text-text">
-                    <option value="banco">Cuenta bancaria</option>
-                    <option value="efectivo">Efectivo</option>
-                    <option value="billetera">Billetera digital</option>
-                    <option value="ahorro">Ahorros (no cuenta para gastar)</option>
-                    <option value="otra">Otra</option>
-                  </select>
-                </label>
+                <div role="radiogroup" aria-label="Tipo de cuenta" className="grid grid-cols-2 gap-2.5">
+                  {TIPOS_CUENTA.map((t) => {
+                    const activo = cuenta.tipo === t.valor;
+                    return (
+                      <button key={t.valor} type="button" role="radio" aria-checked={activo} onClick={() => setCuenta({ ...cuenta, tipo: t.valor })}
+                        className={`press flex cursor-pointer items-center gap-3 rounded-card bg-card px-3 py-3 text-left text-text ${activo ? "border-2 border-income" : "m-px border border-border hover:border-border-strong"}`}>
+                        <span aria-hidden="true" className={`flex size-9 shrink-0 items-center justify-center rounded-[10px] ${activo ? "bg-income/15 text-income" : "bg-surface text-muted"}`}><Icon name={t.icono} size={18} /></span>
+                        <span className="flex min-w-0 flex-col"><span className="text-sm font-medium">{t.texto}</span><span className="truncate text-xs text-muted">{t.ayuda}</span></span>
+                      </button>
+                    );
+                  })}
+                </div>
                 <Campo etiqueta={`Saldo de hoy (${simbolo})`} inputMode="decimal" placeholder="0.00" value={cuenta.saldo} onChange={(e) => setCuenta({ ...cuenta, saldo: e.target.value })} />
                 <p className="-mt-2 m-0 text-xs text-muted">Escríbelo como aparece hoy en tu banco o tu billetera. Nunca te pediremos claves ni números de cuenta.</p>
               </>
@@ -273,34 +293,47 @@ export function Bienvenida() {
           <Paso numero={4} total={TOTAL} titulo="Ingresos y gastos fijos" ayuda="Lo que se repite cada mes. Con esto FINCAL sabe qué dinero ya está comprometido. Deja en blanco lo que no tengas.">
             {sinCuenta ? <Aviso tipo="info">Necesitas una cuenta para guardar tus ingresos y gastos fijos. Puedes agregarlos después en Recurrentes.</Aviso> : (
               <div className="flex flex-col gap-3">
-                {fijos.map((f, i) => (
-                  <div key={f.clave} className="flex flex-col gap-2 rounded-card border border-border bg-card p-3">
-                    <div className="flex items-center gap-2">
-                      <select aria-label="Tipo" value={f.tipo} onChange={(e) => setFijos(fijos.map((x) => (x.clave === f.clave ? { ...x, tipo: e.target.value as Tipo } : x)))}
-                        className={`min-h-10 rounded-control border border-border bg-surface px-2 text-sm font-medium ${f.tipo === "income" ? "text-income" : "text-expense"}`}>
-                        <option value="income">Ingreso</option>
-                        <option value="expense">Gasto</option>
-                      </select>
-                      <input aria-label="Nombre" value={f.nombre} maxLength={60} placeholder="Nombre"
-                        onChange={(e) => setFijos(fijos.map((x) => (x.clave === f.clave ? { ...x, nombre: e.target.value } : x)))}
-                        className="min-h-10 min-w-0 flex-1 rounded-control border border-border bg-surface px-3 text-sm text-text" />
-                      <button type="button" aria-label={`Quitar ${f.nombre}`} onClick={() => setFijos(fijos.filter((x) => x.clave !== f.clave))}
-                        className="flex size-10 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-muted"><Icon name="cerrar" size={16} /></button>
+                {fijos.map((f, i) => {
+                  const cambiar = (cambios: Partial<Fijo>) => setFijos(fijos.map((x) => (x.clave === f.clave ? { ...x, ...cambios } : x)));
+                  return (
+                    <div key={f.clave} className="flex flex-col gap-3 rounded-card border border-border bg-card p-3.5">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1">
+                          <Segmentado etiqueta="Tipo" valor={f.tipo} onChange={(tipo) => cambiar({ tipo })}
+                            opciones={[{ valor: "income", texto: "Ingreso" }, { valor: "expense", texto: "Gasto" }] as const}
+                            tono={(v) => (v === "income" ? "text-income" : "text-expense")} />
+                        </div>
+                        <button type="button" aria-label={`Quitar ${f.nombre || "este"}`} onClick={() => setFijos(fijos.filter((x) => x.clave !== f.clave))}
+                          className="press flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-border bg-transparent text-muted hover:text-text"><Icon name="cerrar" size={16} /></button>
+                      </div>
+                      <Entrada etiqueta="Nombre" value={f.nombre} maxLength={60} placeholder="Por ejemplo: Sueldo" onChange={(e) => cambiar({ nombre: e.target.value })} />
+                      <div className="flex flex-col gap-1">
+                        <span className="text-xs text-muted">¿Cada cuánto?</span>
+                        <Segmentado etiqueta="Frecuencia" valor={f.frecuencia} onChange={(frecuencia) => cambiar({ frecuencia })}
+                          opciones={[{ valor: "monthly", texto: "Mensual" }, { valor: "semimonthly", texto: "Quincenal" }] as const} />
+                      </div>
+                      {f.frecuencia === "monthly" ? (
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <Entrada etiqueta={`Monto (${simbolo})`} inputMode="decimal" placeholder="0.00" value={f.monto} className="num" onChange={(e) => cambiar({ monto: e.target.value })} />
+                          <Entrada etiqueta="Día del mes" inputMode="numeric" placeholder="1 a 31" value={f.dia} className="num" onChange={(e) => cambiar({ dia: e.target.value.replace(/\D/g, "").slice(0, 2) })} />
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-2.5">
+                          <Entrada etiqueta={`Monto de cada quincena (${simbolo})`} inputMode="decimal" placeholder="0.00" value={f.monto} className="num" onChange={(e) => cambiar({ monto: e.target.value })} />
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <Entrada etiqueta="Primer pago (día)" inputMode="numeric" value={f.dia1} className="num" onChange={(e) => cambiar({ dia1: e.target.value.replace(/\D/g, "").slice(0, 2) })} />
+                            <Entrada etiqueta="Segundo pago (día)" inputMode="numeric" value={f.dia2} className="num" onChange={(e) => cambiar({ dia2: e.target.value.replace(/\D/g, "").slice(0, 2) })} />
+                          </div>
+                          <span className="text-xs text-muted">El 31 significa «fin de mes»: en meses más cortos se usa el último día.</span>
+                        </div>
+                      )}
+                      {f.tipo === "income" && fijos.findIndex((x) => x.tipo === "income") === i && (
+                        <span className="flex items-center gap-1.5 text-xs text-muted"><Icon name="check" size={12} strokeWidth={2.6} className="text-income" />Ingreso principal: FINCAL calcula lo comprometido hasta que llegue.</span>
+                      )}
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input aria-label={`Monto de ${f.nombre}`} inputMode="decimal" placeholder={`Monto (${simbolo})`} value={f.monto}
-                        onChange={(e) => setFijos(fijos.map((x) => (x.clave === f.clave ? { ...x, monto: e.target.value } : x)))}
-                        className="num min-h-10 rounded-control border border-border bg-surface px-3 text-sm text-text" />
-                      <input aria-label={`Día del mes de ${f.nombre}`} inputMode="numeric" placeholder="Día del mes (1–31)" value={f.dia}
-                        onChange={(e) => setFijos(fijos.map((x) => (x.clave === f.clave ? { ...x, dia: e.target.value.replace(/\D/g, "").slice(0, 2) } : x)))}
-                        className="num min-h-10 rounded-control border border-border bg-surface px-3 text-sm text-text" />
-                    </div>
-                    {f.tipo === "income" && fijos.findIndex((x) => x.tipo === "income") === i && (
-                      <span className="text-xs text-muted">Es tu ingreso principal: FINCAL calcula lo comprometido hasta que llegue.</span>
-                    )}
-                  </div>
-                ))}
-                <BotonSecundario onClick={() => setFijos([...fijos, { clave: Date.now(), tipo: "expense", nombre: "", monto: "", dia: "" }])}>+ Agregar otro</BotonSecundario>
+                  );
+                })}
+                <BotonSecundario onClick={() => setFijos([...fijos, { clave: Date.now(), tipo: "expense", nombre: "", monto: "", frecuencia: "monthly", dia: "", dia1: "15", dia2: "31" }])}>+ Agregar otro</BotonSecundario>
               </div>
             )}
             {navegacion({ saltar: () => setPaso(5) })}

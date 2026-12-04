@@ -58,3 +58,19 @@ test("Reserva por porcentaje: puntos básicos y piso", async () => {
   await repo.upsert("settings", USER, { reserve_mode: "percent", reserve_percent_bp: 1000, reserve_floor_minor: 30000 });
   assert.deepEqual(engineInput(repo, USER).options.reserve, { mode: "percent", basisPoints: 1000n, floor: 30000n });
 });
+
+test("Sueldo quincenal: los días de pago llegan al motor y cada quincena es un ingreso", async () => {
+  const repo = new Repository(new MemoryStore(USER, "navegador"));
+  await repo.upsert("profiles", USER, { base_currency: "PEN", onboarding_done: true });
+  await repo.upsert("accounts", ACCOUNT, { name: "Cuenta sueldo", currency: "PEN", opening_balance_minor: 100000, opening_date: "2026-12-03" });
+  await repo.upsert("recurring_rules", "b0000000-0000-4000-8000-000000000009", {
+    name: "Sueldo", direction: "income", amount_minor: 200000, currency: "PEN", source: "account", account_id: ACCOUNT,
+    frequency: "semimonthly", interval: 1, semimonthly_days: [15, 31], weekend_policy: "keep", start_date: "2026-12-15",
+    status: "active", initial_status: "pending", is_primary_income: true, income_class: "ordinary",
+  });
+  const input = engineInput(repo, USER);
+  assert.deepEqual(input.data.recurring?.[0]?.rule.semimonthlyDays, [15, 31]);
+  const pen = computeSnapshot(input.data, "2026-12-03", input.options).byCurrency.PEN!;
+  const sueldos = pen.flows.filter((f) => f.kind === "income" && f.effectiveDate <= "2027-01-31").map((f) => f.effectiveDate);
+  assert.deepEqual(sueldos, ["2026-12-15", "2026-12-31", "2027-01-15", "2027-01-31"]);
+});
