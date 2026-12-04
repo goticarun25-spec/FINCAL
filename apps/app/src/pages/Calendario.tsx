@@ -79,6 +79,10 @@ function Fila({ item, moneda, queda }: { item: ItemDia; moneda: CurrencyCode; qu
     </>
   );
   const clase = "flex w-full items-center gap-3 rounded-card border border-border bg-card px-3 py-2.5 text-left text-text";
+  // Pago previsto de tarjeta (id «tarjeta:fecha»): abre «Pagar» en Tarjetas; no se arrastra.
+  if (!completo && item.id.includes(":") && !item.id.startsWith("virtual:")) {
+    return <button type="button" onClick={() => ctx.abrir(item.id)} className={`press cursor-pointer hover:border-border-strong ${clase}`}>{contenido}</button>;
+  }
   if (!completo) return <div className={clase}>{contenido}</div>;
   const mover = item.estado !== "done";
   return (
