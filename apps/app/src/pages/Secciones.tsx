@@ -14,14 +14,6 @@ export function AbrirNuevoMovimiento() {
   }, [abrir, navegar]);
   return null;
 }
-export function Recurrentes() {
-  return (
-    <Pagina>
-      <Cabecera titulo="Recurrentes" />
-      <EnConstruccion fase="fase 5" queMostrara="Tus ingresos y gastos que se repiten: sueldo, alquiler, servicios y cuotas." />
-    </Pagina>
-  );
-}
 export function Analisis() {
   return (
     <Pagina>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { addDays, computeSnapshot, type CivilDate, type CurrencyCode } from "@fincal/engine";
-import { generarOcurrencias, leerImporte, occurrenceId, toMovement, uuidv7 } from "@fincal/data";
+import { dividirRegla, fotoRegla, generarOcurrencias, leerImporte, occurrenceId, restaurarRegla, toMovement, uuidv7, type Fields } from "@fincal/data";
+import { usePregunta } from "../lib/pregunta.tsx";
 import { useDatos } from "../lib/datos.tsx";
 import { useCalculo, useFuente } from "../lib/calculo.ts";
 import { masUsadas, type Categoria } from "../lib/categorias.ts";
@@ -15,6 +16,8 @@ export interface Inicial {
   /** Editar un movimiento guardado o usarlo como base de uno nuevo. */
   movimiento?: Record<string, unknown> & { id: string };
   modo?: "editar" | "duplicar";
+  /** Abrir ya como gasto o ingreso fijo (Recurrentes → «+ Nueva»). */
+  repetir?: "mensual" | "semanal";
 }
 
 type Tipo = "expense" | "income";
@@ -44,6 +47,7 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
   const { cambio } = useDatos();
   const calculo = useCalculo();
   const avisar = useAviso();
+  const preguntar = usePregunta();
   const hoy = calculo?.hoy ?? new Date().toISOString().slice(0, 10);
 
   const cuentas = useMemo(() => (fuente?.list("accounts") ?? []).filter((c) => c.status !== "archived"), [fuente]);
@@ -64,9 +68,9 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
     return cuentas.find((c) => c.id === ultima)?.id ?? cuentas[0]?.id ?? null;
   });
   const [estimacion, setEstimacion] = useState(base?.status === "planned");
-  const [mas, setMas] = useState(typeof base?.notes === "string" && base.notes !== "");
+  const [mas, setMas] = useState((typeof base?.notes === "string" && base.notes !== "") || inicial.repetir !== undefined);
   const [notas, setNotas] = useState(typeof base?.notes === "string" ? base.notes : "");
-  const [repetir, setRepetir] = useState<Repetir>("no");
+  const [repetir, setRepetir] = useState<Repetir>(inicial.repetir ?? "no");
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const importeRef = useRef<HTMLInputElement>(null);
@@ -151,7 +155,35 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
         if (!descripcion.trim()) datos.description = null;
         if (!categoria) datos.category_id = null;
         if (!notas.trim()) datos.notes = null;
-        if (typeof base.recurring_rule_id === "string") datos.is_exception = true;
+        const regla = typeof base.recurring_rule_id === "string" ? base.recurring_rule_id : null;
+        // ¿Solo este pago o también los siguientes? (solo si cambia algo que la regla tiene)
+        const deRegla: Fields = {};
+        if (regla) {
+          if (Number(importe) !== Number(base.amount_minor)) deRegla.amount_minor = Number(importe);
+          if ((descripcion.trim() || null) !== ((base.description as string | undefined) ?? null) && descripcion.trim()) deRegla.name = descripcion.trim();
+          if ((categoria ?? null) !== ((base.category_id as string | undefined) ?? null)) deRegla.category_id = categoria;
+          if (cuenta !== base.account_id) deRegla.account_id = cuenta;
+        }
+        if (regla && Object.keys(deRegla).length > 0) {
+          const alcance = await preguntar({
+            titulo: "¿Qué pagos cambian?",
+            descripcion: "Este movimiento se repite.",
+            solo: `Solo el del ${fechaCorta(String(base.due_date))}. Los demás siguen igual.`,
+            siguientes: `Desde el ${fechaCorta(String(base.occurrence_date))}. Los pagos ya hechos no cambian.`,
+          });
+          if (alcance === null) { setGuardando(false); return; }
+          if (alcance === "siguientes") {
+            await generarOcurrencias(fuente, hoy);
+            const foto = fotoRegla(fuente, regla);
+            if (base.status === "done") await fuente.upsert("movements", base.id, { ...datos, is_exception: true });
+            const nueva = await dividirRegla(fuente, regla, String(base.occurrence_date), deRegla, hoy);
+            cambio();
+            onCerrar();
+            avisar({ texto: "Cambiado desde este pago", detalle: descripcion.trim() || catElegida?.nombre || "", deshacer: async () => { await restaurarRegla(fuente, foto, [nueva]); cambio(); } });
+            return;
+          }
+        }
+        if (regla) datos.is_exception = true;
         const previo = Object.fromEntries(Object.keys(datos).map((k) => [k, (base[k] as string | number | boolean | undefined) ?? null]));
         await fuente.upsert("movements", base.id, datos);
         cambio();
@@ -299,7 +331,7 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
         </div>
 
         {editando && typeof base.recurring_rule_id === "string" && (
-          <p className="m-0 text-xs text-muted">Este cambio es solo para esta fecha. Para cambiar todos los meses, edítalo en Recurrentes.</p>
+          <p className="m-0 text-xs text-muted">Se repite: al guardar te pregunto si el cambio es solo para este pago o también para los siguientes.</p>
         )}
 
         {!mas ? (

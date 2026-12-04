@@ -14,3 +14,4 @@ export * from "./engine-data.ts";
 // file-store.ts usa node:fs y se importa aparte (pruebas y herramientas en Node).
 export * from "./ocurrencias.ts";
 export * from "./importe.ts";
+export * from "./series.ts";

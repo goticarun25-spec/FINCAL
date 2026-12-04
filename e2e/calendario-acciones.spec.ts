@@ -30,6 +30,9 @@ test("arrastrar el seguro a otro día lo reprograma", async ({ page, isMobile })
   await cierre(page, "2026-12-05").click();
   const panel = page.getByRole("complementary", { name: "Detalle del día" });
   await panel.getByRole("button", { name: /Seguro/ }).dragTo(cierre(page, "2026-12-08"));
+  const pregunta = page.getByRole("dialog", { name: "¿Qué pagos se mueven?" });
+  await expect(pregunta.getByRole("radio", { name: /Solo este pago/ })).toHaveAttribute("aria-checked", "true");
+  await pregunta.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Movido al" })).toBeVisible();
   await expect(cierre(page, "2026-12-05")).toHaveAttribute("data-cierre", "275000");
   await expect(cierre(page, "2026-12-08")).toHaveAttribute("data-cierre", "230000");
@@ -45,6 +48,7 @@ test("reprogramar desde el detalle en el celular", async ({ page, isMobile }) =>
   await hoja.getByRole("button", { name: "Reprogramar" }).click();
   await hoja.getByLabel("Nueva fecha").fill("2026-12-08");
   await hoja.getByRole("button", { name: "Mover" }).click();
+  await page.getByRole("dialog", { name: "¿Qué pagos se mueven?" }).getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Movido al" })).toBeVisible();
   await expect(cierre(page, "2026-12-05")).toHaveAttribute("data-cierre", "275000");
 });

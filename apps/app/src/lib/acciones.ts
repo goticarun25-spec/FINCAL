@@ -1,4 +1,7 @@
 import { useCallback } from "react";
+import { dividirRegla, fotoRegla, generarOcurrencias, restaurarRegla } from "@fincal/data";
+import { usePregunta } from "./pregunta.tsx";
+import { useCalculo } from "./calculo.ts";
 import type { CivilDate } from "@fincal/engine";
 import { useDatos } from "./datos.tsx";
 import { useFuente } from "./calculo.ts";
@@ -13,6 +16,8 @@ export function useAcciones() {
   const { cambio } = useDatos();
   const avisar = useAviso();
   const abrir = useNuevoMovimiento();
+  const preguntar = usePregunta();
+  const calculo = useCalculo();
 
   const aplicar = useCallback(async (item: Item, cambios: Record<string, string | number | boolean | null>, texto: string) => {
     if (!fuente) return;
@@ -30,8 +35,30 @@ export function useAcciones() {
       `${item.tipo === "expense" ? "Pagado" : "Cobrado"} el ${fechaCorta(el)}`),
     desmarcar: (item: Item) => aplicar(item, { status: "pending", done_date: null, done_at: null },
       item.tipo === "expense" ? "Vuelve a «Por pagar»" : "Vuelve a «Por cobrar»"),
-    cancelar: (item: Item) => aplicar(item, { status: "cancelled" }, "Movimiento cancelado"),
-    reprogramar: (item: Item, a: CivilDate) => aplicar(item, { due_date: a, ...(item.reglaId ? { is_exception: true } : {}) }, `Movido al ${fechaCorta(a)}`),
+    cancelar: (item: Item) => aplicar(item, { status: "cancelled", ...(item.reglaId ? { is_exception: true } : {}) }, "Movimiento cancelado"),
+    reprogramar: async (item: Item, a: CivilDate) => {
+      if (!item.reglaId || !fuente || !calculo) return aplicar(item, { due_date: a }, `Movido al ${fechaCorta(a)}`);
+      const regla = fuente.get("recurring_rules", item.reglaId);
+      const frecuencia = regla?.frequency;
+      const puede = frecuencia === "monthly" || frecuencia === "weekly";
+      const alcance = await preguntar({
+        titulo: "¿Qué pagos se mueven?",
+        descripcion: `${item.nombre} se repite. Lo mueves al ${fechaCorta(a)}.`,
+        solo: `Solo el del ${fechaCorta(item.vence)}. Los demás siguen en su fecha.`,
+        siguientes: frecuencia === "weekly" ? `Desde este pago, cada semana el mismo día que el ${fechaCorta(a)}.` : `Desde este pago, cada mes el día ${Number(a.slice(8, 10))}.`,
+        ...(puede ? {} : { sinSiguientes: "Para esta frecuencia, cambia el día en Recurrentes." }),
+      });
+      if (alcance === null) return;
+      if (alcance === "solo") return aplicar(item, { due_date: a, is_exception: true }, `Movido al ${fechaCorta(a)}`);
+      const hoy = calculo.hoy;
+      await generarOcurrencias(fuente, hoy);
+      const foto = fotoRegla(fuente, item.reglaId);
+      const desde = String(item.fila.occurrence_date);
+      const nueva = await dividirRegla(fuente, item.reglaId, desde,
+        frecuencia === "weekly" ? { start_date: a } : { by_month_day: Number(a.slice(8, 10)), start_date: `${desde.slice(0, 8)}01` }, hoy);
+      cambio();
+      avisar({ texto: "Movido desde este pago", detalle: item.nombre, deshacer: async () => { await restaurarRegla(fuente, foto, [nueva]); cambio(); } });
+    },
     editar: async (item: Item) => {
       if (!fuente) return;
       const id = await asegurarGuardado(fuente, item);
