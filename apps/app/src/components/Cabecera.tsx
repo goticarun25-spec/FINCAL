@@ -43,7 +43,7 @@ function Avatar() {
   const correo = session?.user.email ?? "";
   const iniciales = (correo.split("@")[0] ?? "").replace(/[^a-zA-Z]/g, "").slice(0, 2).toUpperCase() || "?";
   return (
-    <Link to="/ajustes" aria-label="Ajustes, cuentas y tarjetas"
+    <Link to="/ajustes" aria-label={`${iniciales}: ajustes, cuentas y tarjetas`}
       className="press flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-sm font-semibold text-text md:hidden">
       {iniciales}
     </Link>

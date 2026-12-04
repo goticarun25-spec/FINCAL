@@ -177,15 +177,18 @@ export function Calendario() {
     return (
       <button key={f} type="button" onClick={() => elegir(f)} aria-pressed={activo}
         data-fecha={f} data-cierre={d ? String(d.closing) : undefined} data-riesgo={d?.risk}
-        aria-label={`${largo(f)}${d ? `, saldo ${dinero(d.closing, moneda)}` : ""}${lista.length ? `, ${lista.length} movimientos` : ""}`}
         className={`press flex min-h-12 cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] border p-1 text-text md:h-[104px] md:items-stretch md:justify-between md:p-2.5 md:text-left
-          ${fondo} ${activo ? "bg-card shadow-[0_0_0_1px_var(--color-info)]" : d?.risk === "warning" ? "bg-warning/10" : "bg-surface"} ${fuera ? "opacity-35" : ""}`}>
+          ${fondo} ${activo ? "bg-card shadow-[0_0_0_1px_var(--color-info)]" : d?.risk === "warning" ? "bg-warning/10" : fuera ? "bg-transparent" : "bg-surface"}`}>
         <span className="flex w-full items-center justify-center md:justify-between">
-          <span className={`num min-w-[22px] text-center text-sm leading-[22px] ${esHoy ? "rounded-full bg-info px-1.5 font-semibold text-bg" : f < hoy ? "text-muted" : "font-medium"}`}>{partes(f).d}</span>
-          <span className="hidden gap-[3px] md:flex">{lista.slice(0, 4).map((i) => <Marca key={i.id} item={i} />)}</span>
+          <span className="sr-only">{diaSemana(f)} </span>
+          <span className={`num min-w-[22px] text-center text-sm leading-[22px] ${esHoy ? "rounded-full bg-info px-1.5 font-semibold text-bg" : fuera || f < hoy ? "text-muted" : "font-medium"}`}>{partes(f).d}</span>
+          <span className="sr-only"> de {MESES[partes(f).m - 1]}{esHoy ? ", hoy" : ""}</span>
+          <span aria-hidden="true" className="hidden gap-[3px] md:flex">{lista.slice(0, 4).map((i) => <Marca key={i.id} item={i} />)}</span>
         </span>
-        <span className="flex h-1.5 gap-[3px] md:hidden">{lista.slice(0, 3).map((i) => <Marca key={i.id} item={i} tam={6} />)}</span>
-        {d && <span className={`num hidden text-xs md:block ${f < hoy ? "text-muted" : f > hoy ? "italic text-soft" : ""}`}>{dinero(d.closing, moneda)}</span>}
+        <span aria-hidden="true" className="flex h-1.5 gap-[3px] md:hidden">{lista.slice(0, 3).map((i) => <Marca key={i.id} item={i} tam={6} />)}</span>
+        {d && <span className={`num hidden text-xs md:block ${fuera || f < hoy ? "text-muted" : f > hoy ? "italic text-soft" : ""}`}><span className="sr-only">, saldo </span>{dinero(d.closing, moneda)}</span>}
+        {d && <span className="sr-only md:hidden">, saldo {dinero(d.closing, moneda)}</span>}
+        {lista.length > 0 && <span className="sr-only">, {lista.length} {lista.length === 1 ? "movimiento" : "movimientos"}</span>}
       </button>
     );
   };
@@ -216,7 +219,7 @@ export function Calendario() {
             <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-muted md:gap-1.5 md:text-left">
               {CORTOS.map((c) => <span key={c} className="md:px-2.5">{c}</span>)}
             </div>
-            <div role="grid" aria-label={encabezado} className="rise grid grid-cols-7 gap-1 md:gap-1.5">{grilla.map(celda)}</div>
+            <div role="group" aria-label={`Días de ${encabezado}`} className="rise grid grid-cols-7 gap-1 md:gap-1.5">{grilla.map(celda)}</div>
             <Leyenda />
             <p className="m-0 hidden text-xs text-muted md:block">La cifra de cada día es el saldo proyectado al cierre. ▲ entra dinero · ● sale dinero.</p>
             <section className="rise flex flex-col gap-2 lg:hidden">

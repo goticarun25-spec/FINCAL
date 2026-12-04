@@ -72,8 +72,8 @@ export function Entrar() {
     <PantallaCuenta>
       <LogoCuenta />
       <div>
-        <h2 className="m-0 text-2xl font-semibold">Iniciar sesión</h2>
-        <p className="m-0 mt-1 text-sm text-muted">¿Aún no tienes cuenta? <Link to="/registro" className="text-info">Crear cuenta</Link></p>
+        <h1 className="m-0 text-2xl font-semibold">Iniciar sesión</h1>
+        <p className="m-0 mt-1 text-sm text-muted">¿Aún no tienes cuenta? <Link to="/registro" className="text-info underline underline-offset-2">Crear cuenta</Link></p>
       </div>
       <BotonGoogle texto="Continuar con Google" />
       <Separador texto="o con tu correo" />
@@ -153,7 +153,7 @@ export function Registro() {
     <PantallaCuenta>
       <div className="flex items-center gap-1">
         <Link to="/login" aria-label="Volver" className="-ml-3 flex size-11 items-center justify-center text-text">‹</Link>
-        <h2 className="m-0 text-2xl font-semibold">Crear cuenta</h2>
+        <h1 className="m-0 text-2xl font-semibold">Crear cuenta</h1>
       </div>
       <BotonGoogle texto="Registrarme con Google" />
       <Separador texto="o con tu correo" />
@@ -168,7 +168,7 @@ export function Registro() {
         </ul>
         <label className="flex cursor-pointer items-start gap-2.5 text-sm text-soft">
           <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-primary" />
-          <span>Acepto los <Link to="/terminos" className="text-info">términos de uso</Link> y la <Link to="/privacidad" className="text-info">política de privacidad</Link>.</span>
+          <span>Acepto los <Link to="/terminos" className="text-info underline underline-offset-2">términos de uso</Link> y la <Link to="/privacidad" className="text-info underline underline-offset-2">política de privacidad</Link>.</span>
         </label>
         {captcha.widget}
         {error && <Aviso>{error}</Aviso>}
@@ -202,7 +202,7 @@ export function Verificar() {
       <span aria-hidden="true" className="flex size-[72px] items-center justify-center self-center rounded-[20px] border border-income/25 bg-income/10 text-income">
         <Icon name="correo" size={34} />
       </span>
-      <h2 className="m-0 text-center text-2xl font-semibold">Revisa tu correo</h2>
+      <h1 className="m-0 text-center text-2xl font-semibold">Revisa tu correo</h1>
       <p className="m-0 text-center text-soft">Te enviamos un enlace a<br /><strong className="font-semibold text-text">{correo || "tu correo"}</strong></p>
       <p className="m-0 text-center text-sm text-muted">Ábrelo desde este mismo navegador para activar tu cuenta. Si no lo ves, revisa la carpeta de spam o promociones.</p>
       {espera <= 0 && captcha.widget}
@@ -233,7 +233,7 @@ export function Recuperar() {
   };
   return (
     <PantallaCuenta>
-      <h2 className="m-0 text-2xl font-semibold">Recuperar contraseña</h2>
+      <h1 className="m-0 text-2xl font-semibold">Recuperar contraseña</h1>
       {listo ? (
         <Aviso tipo="ok">Si hay una cuenta con ese correo, te llegará un enlace para elegir una contraseña nueva. Ábrelo desde este navegador.</Aviso>
       ) : (
@@ -277,7 +277,7 @@ export function NuevaContrasena() {
   if (!session) {
     return (
       <PantallaCuenta>
-        <h2 className="m-0 text-2xl font-semibold">Enlace no válido</h2>
+        <h1 className="m-0 text-2xl font-semibold">Enlace no válido</h1>
         <Aviso>El enlace venció o se abrió en otro navegador. Pide uno nuevo.</Aviso>
         <Link to="/recuperar" className="text-sm text-info">Pedir otro enlace</Link>
       </PantallaCuenta>
@@ -285,7 +285,7 @@ export function NuevaContrasena() {
   }
   return (
     <PantallaCuenta>
-      <h2 className="m-0 text-2xl font-semibold">Elige una contraseña nueva</h2>
+      <h1 className="m-0 text-2xl font-semibold">Elige una contraseña nueva</h1>
       <form onSubmit={enviar} className="flex flex-col gap-3.5">
         <Campo etiqueta="Contraseña nueva" type="password" autoComplete="new-password" required value={clave} onChange={(e) => setClave(e.target.value)} />
         <p className="-mt-1 m-0 text-xs text-muted">Al menos 10 caracteres, con mayúsculas, minúsculas y números.</p>
@@ -322,7 +322,7 @@ export function SegundoFactor() {
   };
   return (
     <PantallaCuenta>
-      <h2 className="m-0 text-center text-2xl font-semibold">Verificación en dos pasos</h2>
+      <h1 className="m-0 text-center text-2xl font-semibold">Verificación en dos pasos</h1>
       <p className="m-0 text-center text-sm text-muted">Escribe el código de 6 dígitos de tu app de autenticación.</p>
       <form onSubmit={enviar} className="flex flex-col gap-3.5">
         <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required value={codigo}
@@ -339,7 +339,7 @@ export function SegundoFactor() {
 export function Legal({ tipo }: { tipo: "terminos" | "privacidad" }) {
   return (
     <PantallaCuenta>
-      <h2 className="m-0 text-2xl font-semibold">{tipo === "terminos" ? "Términos de uso" : "Política de privacidad"}</h2>
+      <h1 className="m-0 text-2xl font-semibold">{tipo === "terminos" ? "Términos de uso" : "Política de privacidad"}</h1>
       <Aviso tipo="info">Borrador para la etapa de prueba familiar. Antes de abrir FINCAL al público, un abogado revisará este texto (Ley N.º 29733 y su reglamento).</Aviso>
       {tipo === "terminos" ? (
         <ul className="m-0 flex flex-col gap-2 pl-5 text-sm text-soft">

@@ -57,5 +57,5 @@ export function Turnstile({ onToken }: { onToken: (token: string | null) => void
       if (id && window.turnstile) window.turnstile.remove(id);
     };
   }, [onToken]);
-  return <div ref={caja} className="min-h-[65px]" aria-label="Verificación de seguridad" />;
+  return <div ref={caja} role="group" className="min-h-[65px]" aria-label="Verificación de seguridad" />;
 }

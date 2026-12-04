@@ -51,7 +51,7 @@ export function PantallaCuenta({ children }: { children: ReactNode }) {
           <span className="text-lg font-semibold tracking-wide">FINCAL</span>
         </div>
         <div className="flex max-w-[520px] flex-1 flex-col justify-center gap-7">
-          <h1 className="m-0 text-[40px] font-semibold leading-tight tracking-tight">Cuánto puedes gastar hoy, <span className="text-income">sin adivinar.</span></h1>
+          <p className="m-0 text-[40px] font-semibold leading-tight tracking-tight">Cuánto puedes gastar hoy, <span className="text-income">sin adivinar.</span></p>
           <ul className="m-0 flex list-none flex-col gap-3.5 p-0 text-soft">
             <li>✓ Separa lo que ya está comprometido y tu reserva antes de decirte cuánto puedes gastar.</li>
             <li>✓ Ve tu saldo día a día en un calendario, con pagos e ingresos.</li>

@@ -225,7 +225,7 @@ export function Bienvenida() {
             {necesitaTerminos && (
               <label className="flex cursor-pointer items-start gap-2.5 rounded-card border border-border bg-card p-4 text-sm text-soft">
                 <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-primary" />
-                <span>Acepto los <Link to="/terminos" className="text-info">términos de uso</Link> y la <Link to="/privacidad" className="text-info">política de privacidad</Link>.</span>
+                <span>Acepto los <Link to="/terminos" className="text-info underline underline-offset-2">términos de uso</Link> y la <Link to="/privacidad" className="text-info underline underline-offset-2">política de privacidad</Link>.</span>
               </label>
             )}
             {navegacion()}
