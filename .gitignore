@@ -6,3 +6,5 @@ coverage/
 .env
 .env.*
 supabase/tests/20_paridad_saldos.sql
+playwright-report/
+test-results/

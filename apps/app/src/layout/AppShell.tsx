@@ -72,7 +72,7 @@ function FranjaDemo() {
   return (
     <div role="status" className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-info/40 bg-info/15 px-4 py-2.5 text-sm backdrop-blur">
       <span><strong className="font-semibold">Datos de demostración.</strong> <span className="text-soft">No son tuyos y no se guardan.</span></span>
-      <button type="button" onClick={() => setDemo(false)} className="press min-h-9 shrink-0 cursor-pointer rounded-control border border-info/50 bg-transparent px-3 text-sm font-medium text-text">Salir</button>
+      <button type="button" onClick={() => setDemo(false)} className="press min-h-11 shrink-0 cursor-pointer rounded-control border border-info/50 bg-transparent px-3 text-sm font-medium text-text">Salir</button>
     </div>
   );
 }

@@ -33,6 +33,32 @@ jobs:
       - name: Compilar la app web
         run: npm run build:app
 
+  navegador:
+    name: navegador (375 y 1440 px)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+      - name: Instalar Chromium para Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Compilar la app web
+        run: npm run build:app
+      - name: Calendario contra el motor, accesibilidad y botones de 44 px
+        run: npm run test:e2e
+      - name: Guardar el informe si algo falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informe-playwright
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   base-de-datos:
     runs-on: ubuntu-latest
     services:

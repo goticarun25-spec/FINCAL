@@ -176,6 +176,7 @@ export function Calendario() {
     const fondo = d?.risk === "critical" ? "border-expense" : activo ? "border-info" : esHoy ? "border-info/50" : "border-border";
     return (
       <button key={f} type="button" onClick={() => elegir(f)} aria-pressed={activo}
+        data-fecha={f} data-cierre={d ? String(d.closing) : undefined} data-riesgo={d?.risk}
         aria-label={`${largo(f)}${d ? `, saldo ${dinero(d.closing, moneda)}` : ""}${lista.length ? `, ${lista.length} movimientos` : ""}`}
         className={`press flex min-h-12 cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] border p-1 text-text md:h-[104px] md:items-stretch md:justify-between md:p-2.5 md:text-left
           ${fondo} ${activo ? "bg-card shadow-[0_0_0_1px_var(--color-info)]" : d?.risk === "warning" ? "bg-warning/10" : "bg-surface"} ${fuera ? "opacity-35" : ""}`}>
@@ -198,13 +199,13 @@ export function Calendario() {
       <div className="mx-auto flex min-w-0 max-w-[1100px] flex-1 flex-col gap-4 px-4 py-5 md:px-8 md:py-8">
         <header className="rise flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1.5">
-            {vista !== "agenda" && <button type="button" onClick={() => paso(-1)} aria-label="Anterior" className="press flex size-10 cursor-pointer items-center justify-center rounded-control border border-border bg-transparent text-text">‹</button>}
+            {vista !== "agenda" && <button type="button" onClick={() => paso(-1)} aria-label="Anterior" className="press flex size-11 cursor-pointer items-center justify-center rounded-control border border-border bg-transparent text-text">‹</button>}
             <h1 className="m-0 min-w-0 px-1 text-xl font-semibold md:text-2xl">{encabezado}</h1>
-            {vista !== "agenda" && <button type="button" onClick={() => paso(1)} aria-label="Siguiente" className="press flex size-10 cursor-pointer items-center justify-center rounded-control border border-border bg-transparent text-text">›</button>}
+            {vista !== "agenda" && <button type="button" onClick={() => paso(1)} aria-label="Siguiente" className="press flex size-11 cursor-pointer items-center justify-center rounded-control border border-border bg-transparent text-text">›</button>}
           </div>
           <div className="flex items-center gap-2">
             <span className="hidden md:block"><EstadoSync /></span>
-            <button type="button" onClick={irHoy} className="press min-h-10 cursor-pointer rounded-full border border-border bg-transparent px-4 text-sm font-medium text-text">Hoy</button>
+            <button type="button" onClick={irHoy} className="press min-h-11 cursor-pointer rounded-full border border-border bg-transparent px-4 text-sm font-medium text-text">Hoy</button>
             <Link to="/movimientos/nuevo" className="press hidden min-h-10 items-center rounded-control bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover md:flex">+ Movimiento</Link>
           </div>
         </header>
@@ -282,7 +283,7 @@ export function Calendario() {
       </div>
 
       {vista !== "dia" && (
-        <aside className="sticky top-0 hidden h-dvh w-[360px] shrink-0 overflow-y-auto border-l border-border bg-surface p-6 lg:block">
+        <aside aria-label="Detalle del día" className="sticky top-0 hidden h-dvh w-[360px] shrink-0 overflow-y-auto border-l border-border bg-surface p-6 lg:block">
           <PanelDia fecha={sel} hoy={hoy} dia={dias.get(sel)} items={items.get(sel) ?? []} moneda={moneda} />
         </aside>
       )}

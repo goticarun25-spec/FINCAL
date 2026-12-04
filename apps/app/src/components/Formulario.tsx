@@ -88,7 +88,7 @@ export function Segmentado<T extends string>({ etiqueta, opciones, valor, onChan
         const activo = o.valor === valor;
         return (
           <button key={o.valor} type="button" role="radio" aria-checked={activo} onClick={() => onChange(o.valor)}
-            className={`press min-h-10 cursor-pointer rounded-control border-0 px-2 text-sm ${activo ? `bg-border font-semibold ${tono?.(o.valor) ?? "text-text"}` : "bg-transparent text-muted hover:text-text"}`}>
+            className={`press min-h-11 cursor-pointer rounded-control border-0 px-2 text-sm ${activo ? `bg-border font-semibold ${tono?.(o.valor) ?? "text-text"}` : "bg-transparent text-muted hover:text-text"}`}>
             {o.texto}
           </button>
         );
