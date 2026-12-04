@@ -23,16 +23,25 @@ function repoDemo(): Repository {
   return demoRepo;
 }
 
-/** El cálculo central (I11): Inicio, Calendario y Análisis leen de aquí. */
-export function useCalculo(): Calculo | null {
+/** De dónde salen los datos: la base local del usuario o la demostración en memoria. */
+export function useFuente(): { fuente: Repository | null; userId: string | undefined; version: number; demo: boolean } {
   const { repo, version, demo } = useDatos();
   const { session } = useSesion();
-  const userId = demo ? DEMO_USER : session?.user.id;
-  const fuente = demo ? repoDemo() : repo;
+  return { fuente: demo ? repoDemo() : repo, userId: demo ? DEMO_USER : session?.user.id, version, demo };
+}
+
+/** «Hoy» del usuario: la demostración siempre está en el 3 de diciembre de 2026. */
+export function hoyDe(input: EngineInput, demo: boolean): string {
+  return demo ? "2026-12-03" : todayInTimeZone(input.timeZone, new Date());
+}
+
+/** El cálculo central (I11): Inicio, Calendario y Análisis leen de aquí. */
+export function useCalculo(): Calculo | null {
+  const { fuente, userId, version, demo } = useFuente();
   return useMemo(() => {
     if (!fuente || !userId) return null;
     const input = engineInput(fuente, userId);
-    const hoy = demo ? "2026-12-03" : todayInTimeZone(input.timeZone, new Date());
+    const hoy = hoyDe(input, demo);
     const snapshot = computeSnapshot(input.data, hoy, { ...input.options, computedAt: new Date().toISOString() });
     const nombres = new Map<string, string>();
     for (const r of fuente.list("recurring_rules")) nombres.set(r.id, String(r.name ?? ""));

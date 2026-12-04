@@ -99,6 +99,11 @@
     transform: translateY(8px);
   }
 }
+@keyframes fincal-sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
 @utility rise {
   animation: fincal-rise 0.36s var(--ease-fincal) both;
 }

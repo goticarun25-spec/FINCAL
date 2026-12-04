@@ -1,14 +1,6 @@
 import { Cabecera } from "../components/Cabecera.tsx";
 import { EnConstruccion, Pagina } from "../components/Pagina.tsx";
 
-export function Calendario() {
-  return (
-    <Pagina>
-      <Cabecera titulo="Calendario" />
-      <EnConstruccion fase="fase 4 (paso 4.5)" queMostrara="Tu saldo proyectado día a día, con las vistas Mes, Semana, Día y Agenda, y el detalle de cada día." />
-    </Pagina>
-  );
-}
 export function Movimientos() {
   return (
     <Pagina>
