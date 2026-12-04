@@ -231,7 +231,8 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
         if (!notas.trim()) datos.notes = null;
         if (conTarjeta) { datos.account_id = null; } else { datos.card_id = null; datos.charge_kind = null; }
         if (!(preguntaH3 && yaIncluida) && !(preguntaConciliacion && incluido) && base.affects_balance === false && base.included_in !== "reconciliation") { datos.affects_balance = true; datos.included_in = null; }
-        const regla = typeof base.recurring_rule_id === "string" ? base.recurring_rule_id : null;
+        // La parte de una cuota de préstamo se edita sola: su regla se cambia en Préstamos (R16).
+        const regla = typeof base.recurring_rule_id === "string" && typeof base.liability_id !== "string" ? base.recurring_rule_id : null;
         // ¿Solo este pago o también los siguientes? (solo si cambia algo que la regla tiene)
         const deRegla: Fields = {};
         if (regla) {
@@ -466,7 +467,7 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
           <Pildora activo={estimacion} onClick={() => setEstimacion(!estimacion)}>Estimación</Pildora>
         </div>
 
-        {editando && typeof base.recurring_rule_id === "string" && (
+        {editando && typeof base.recurring_rule_id === "string" && typeof base.liability_id !== "string" && (
           <p className="m-0 text-xs text-muted">Se repite: al guardar te pregunto si el cambio es solo para este pago o también para los siguientes.</p>
         )}
 

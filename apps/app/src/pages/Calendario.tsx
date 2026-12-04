@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { addDays, type CivilDate, type CurrencyCode, type DayPanel } from "@fincal/engine";
 import { EstadoSync } from "../components/Cabecera.tsx";
 import { Segmentado } from "../components/Formulario.tsx";
@@ -78,6 +79,10 @@ function Fila({ item, moneda, queda }: { item: ItemDia; moneda: CurrencyCode; qu
     </>
   );
   const clase = "flex w-full items-center gap-3 rounded-card border border-border bg-card px-3 py-2.5 text-left text-text";
+  // Pago previsto de tarjeta (id «tarjeta:fecha»): abre «Pagar» en Tarjetas; no se arrastra.
+  if (!completo && item.id.includes(":") && !item.id.startsWith("virtual:")) {
+    return <button type="button" onClick={() => ctx.abrir(item.id)} className={`press cursor-pointer hover:border-border-strong ${clase}`}>{contenido}</button>;
+  }
   if (!completo) return <div className={clase}>{contenido}</div>;
   const mover = item.estado !== "done";
   return (
@@ -170,7 +175,13 @@ export function Calendario() {
   const [detalle, setDetalle] = useState<string | null>(null);
   const [destino, setDestino] = useState<CivilDate | null>(null);
   const porId = useMemo(() => new Map((movs?.items ?? []).map((i) => [i.id, i])), [movs]);
-  const acciones = useMemo(() => ({ item: (id: string) => porId.get(id), abrir: (id: string) => { setDetalle(id); setHoja(true); } }), [porId]);
+  const navegar = useNavigate();
+  const acciones = useMemo(() => ({ item: (id: string) => porId.get(id), abrir: (id: string) => {
+    // Pago previsto de tarjeta («tarjeta:fecha», R9): no es un movimiento guardado; se paga en Tarjetas.
+    const [tarjeta, vence] = id.split(":");
+    if (!porId.has(id) && vence && !id.startsWith("virtual:")) { navegar(`/tarjetas?pagar=${tarjeta}`); return; }
+    setDetalle(id); setHoja(true);
+  } }), [porId, navegar]);
 
   useEffect(() => {
     if (cal && sel === null) {

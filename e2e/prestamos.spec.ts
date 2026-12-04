@@ -57,3 +57,44 @@ test("registrar un préstamo con su cuota, pagarla y conciliar", async ({ page, 
   await c.getByRole("button", { name: "Conciliar" }).click();
   await expect(tarjeta).toContainText(patron("Capital pendienteS/ 4,550.00"));
 });
+
+test("cambiar la cuota en Préstamos; editar una parte en Movimientos no toca la regla", async ({ page, isMobile }) => {
+  await abrirDemo(page);
+  await abrirPrestamos(page, isMobile);
+  await page.getByRole("button", { name: "+ Agregar", exact: true }).click();
+  const h = page.getByRole("dialog", { name: "Agregar préstamo" });
+  await h.getByLabel("Nombre").fill("Préstamo auto");
+  await h.getByLabel("Monto recibido").fill("5000");
+  await h.getByLabel("Cuota", { exact: true }).fill("470");
+  await h.getByLabel("Día de pago").fill("14");
+  await h.getByLabel("Cuotas que faltan").fill("12");
+  await h.getByRole("button", { name: /Desglose de la cuota/ }).click();
+  await h.getByLabel("Capital", { exact: true }).fill("400");
+  await h.getByLabel("Interés", { exact: true }).fill("60");
+  await h.getByLabel("Comisión", { exact: true }).fill("10");
+  await h.getByRole("button", { name: "Agregar préstamo" }).click();
+  await expect(h).toBeHidden();
+
+  // Cambiar a S/ 500 con desglose: la cuota del 14 aparta S/ 500 (850 + 5,000 − 500 = S/ 5,350).
+  const tarjeta = page.getByRole("region", { name: "Préstamo auto" });
+  await tarjeta.getByRole("button", { name: "Cambiar cuota" }).click();
+  const c = page.getByRole("dialog", { name: "Cambiar cuota de Préstamo auto" });
+  await c.getByLabel("Cuota", { exact: true }).fill("500");
+  await c.getByLabel("Capital", { exact: true }).fill("430");
+  await c.getByRole("button", { name: "Guardar cuota" }).click();
+  await expect(c).toBeHidden();
+  await expect(tarjeta).toContainText(patron("Próxima cuotaS/ 500"));
+  await expect(tarjeta).toContainText("Faltan 12 cuotas");
+  await irA(page, "Inicio");
+  await expect(page.getByText(patron("S/ 5,350.00", "^", "$")).first()).toBeVisible();
+
+  // Editar el interés de esa cuota en Movimientos: se guarda solo esa cuota, sin preguntar por la serie.
+  await irA(page, "Movimientos");
+  await page.getByRole("button", { name: /Préstamo auto · interés/ }).first().click();
+  await page.getByRole("button", { name: "Editar" }).filter({ visible: true }).first().click();
+  const form = page.getByRole("dialog", { name: "Editar movimiento" });
+  await expect(form.getByText("Se repite: al guardar")).toHaveCount(0);
+  await form.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByRole("dialog", { name: "¿Qué pagos cambian?" })).toHaveCount(0);
+  await expect(form).toBeHidden();
+});
