@@ -69,4 +69,4 @@ Cloudflare (Workers con archivos estáticos, `wrangler.jsonc`) compila y publica
 
 - Comando de compilación: `rm -rf node_modules && npm install --no-audit --no-fund && npm run build:app` (borra la instalación automática de Cloudflare, que usa bun)
 - Comando de publicación: `npx wrangler deploy`
-- Rama de producción provisional: `fase-4-app` (pasa a `main` cuando se apruebe la fase 4).
+- Rama de producción: `main` (desde la aprobación de la fase 4, el 4 de diciembre de 2026). Cada fusión a `main` publica la app.
