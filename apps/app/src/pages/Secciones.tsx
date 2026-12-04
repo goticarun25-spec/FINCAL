@@ -22,14 +22,6 @@ export function Analisis() {
     </Pagina>
   );
 }
-export function Cuentas() {
-  return (
-    <Pagina>
-      <Cabecera titulo="Cuentas" />
-      <EnConstruccion fase="fase 4 (paso 4.4) y la fase 5" queMostrara="Tus cuentas con su saldo real y la conciliación con tu banco." />
-    </Pagina>
-  );
-}
 export function Tarjetas() {
   return (
     <Pagina>

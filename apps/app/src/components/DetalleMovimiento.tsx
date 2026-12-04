@@ -9,11 +9,13 @@ import { Icon } from "./Icon.tsx";
 export const ESTADOS = {
   expense: { done: ["Pagado", "text-expense", "bg-expense"], pending: ["Por pagar", "text-warning", "bg-warning"], planned: ["Estimado", "text-warning", "bg-warning"] },
   income: { done: ["Cobrado", "text-income", "bg-income"], pending: ["Por cobrar", "text-info", "bg-info"], planned: ["Estimado", "text-info", "bg-info"] },
+  transfer: { done: ["Hecha", "text-text", "bg-muted"], pending: ["Programada", "text-info", "bg-info"], planned: ["Estimada", "text-info", "bg-info"] },
 } as const;
 
 /** Marca igual que el calendario: triángulo = entra dinero, círculo = sale. */
 export function MarcaEstado({ item }: { item: Pick<Item, "tipo" | "estado"> }) {
   const fondo = ESTADOS[item.tipo][item.estado][2];
+  if (item.tipo === "transfer") return <span aria-hidden="true" className={`inline-block size-2 shrink-0 rotate-45 ${fondo}`} />;
   if (item.tipo === "income") return <span aria-hidden="true" className={`inline-block h-2 w-[9px] shrink-0 ${fondo}`} style={{ clipPath: "polygon(50% 0,100% 100%,0 100%)" }} />;
   return <span aria-hidden="true" className={`inline-block size-2 shrink-0 rounded-full ${item.estado === "planned" ? "border border-dashed border-warning bg-transparent" : fondo}`} />;
 }
@@ -29,7 +31,8 @@ export function DetalleMovimiento({ item, hoy, onCerrar }: { item: Item; hoy: Ci
   const [nuevaFecha, setNuevaFecha] = useState(item.vence);
   const [etiqueta, color] = ESTADOS[item.tipo][item.estado];
   const pendiente = item.estado !== "done";
-  const verbo = item.tipo === "expense" ? "Pagado" : "Cobrado";
+  const verbo = item.tipo === "expense" ? "Pagado" : item.tipo === "income" ? "Cobrado" : "Hecha";
+  const esTransferencia = item.tipo === "transfer";
   const d = distancia(hoy, item.vence);
   const sub = item.estado === "done" ? `${verbo} el ${fechaCorta(item.fecha)}`
     : item.atrasado ? `Atrasado · venció el ${fechaCorta(item.vence)}`
@@ -53,19 +56,20 @@ export function DetalleMovimiento({ item, hoy, onCerrar }: { item: Item; hoy: Ci
       </div>
       <div className={`num text-[32px] font-semibold tracking-tight ${color}`}>
         {dinero(item.tipo === "expense" ? -item.monto : item.monto, item.moneda, { signo: item.tipo === "income", centimos: true })}
+        {esTransferencia && <span className="ml-2 align-middle text-sm font-normal text-muted">no es ingreso ni gasto</span>}
       </div>
       <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-card border border-border bg-card px-4 py-3.5 text-sm">
         <dt className="text-muted">Estado</dt><dd className={`m-0 flex items-center justify-end gap-2 ${color}`}><MarcaEstado item={item} />{etiqueta}</dd>
         <dt className="text-muted">{pendiente ? "Vence" : "Fecha"}</dt><dd className="m-0 text-right">{fechaCorta(pendiente ? item.vence : item.fecha)}</dd>
         {item.cuenta && <><dt className="text-muted">Cuenta</dt><dd className="m-0 text-right">{item.cuenta}</dd></>}
-        <dt className="text-muted">Categoría</dt><dd className="m-0 text-right">{item.categoria?.nombre ?? "Sin categoría"}</dd>
+        {!esTransferencia && <><dt className="text-muted">Categoría</dt><dd className="m-0 text-right">{item.categoria?.nombre ?? "Sin categoría"}</dd></>}
         {item.reglaId && <><dt className="text-muted">Se repite</dt><dd className="m-0 text-right">Sí · gasto fijo</dd></>}
         {typeof item.fila.notes === "string" && item.fila.notes && <><dt className="text-muted">Notas</dt><dd className="m-0 text-right">{item.fila.notes}</dd></>}
       </dl>
 
       {pendiente ? (
         <div className="flex flex-col gap-3 rounded-card border border-border bg-card p-3.5">
-          <div className="text-sm font-medium">¿Cuándo {item.tipo === "expense" ? "lo pagaste" : "lo cobraste"}?</div>
+          <div className="text-sm font-medium">¿Cuándo {item.tipo === "expense" ? "lo pagaste" : item.tipo === "income" ? "lo cobraste" : "la hiciste"}?</div>
           <div role="radiogroup" aria-label="Fecha" className="flex flex-wrap gap-1.5">
             {opcionesFecha.map((o) => (
               <button key={o.v} type="button" role="radio" aria-checked={!otra && cuando === o.v} onClick={() => { setOtra(false); setCuando(o.v); }}
@@ -84,7 +88,7 @@ export function DetalleMovimiento({ item, hoy, onCerrar }: { item: Item; hoy: Ci
       ) : (
         <button type="button" onClick={hecho(() => acc.desmarcar(item))}
           className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text">
-          Marcar como {item.tipo === "expense" ? "no pagado" : "no cobrado"}
+          Marcar como {item.tipo === "expense" ? "no pagado" : item.tipo === "income" ? "no cobrado" : "pendiente"}
         </button>
       )}
 
@@ -97,10 +101,10 @@ export function DetalleMovimiento({ item, hoy, onCerrar }: { item: Item; hoy: Ci
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">
-        <BotonAccion icono="editar" texto="Editar" onClick={hecho(() => acc.editar(item))} />
+        {!esTransferencia && <BotonAccion icono="editar" texto="Editar" onClick={hecho(() => acc.editar(item))} />}
         {pendiente ? <BotonAccion icono="calendario" texto="Reprogramar" onClick={() => setMover(!mover)} />
-          : <BotonAccion icono="duplicar" texto="Duplicar" onClick={hecho(() => acc.duplicar(item))} />}
-        {pendiente && <BotonAccion icono="duplicar" texto="Duplicar" onClick={hecho(() => acc.duplicar(item))} />}
+          : !esTransferencia && <BotonAccion icono="duplicar" texto="Duplicar" onClick={hecho(() => acc.duplicar(item))} />}
+        {pendiente && !esTransferencia && <BotonAccion icono="duplicar" texto="Duplicar" onClick={hecho(() => acc.duplicar(item))} />}
         <BotonAccion icono="cancelar" texto="Cancelar" peligro onClick={hecho(() => acc.cancelar(item))} />
       </div>
       {item.reglaId && <p className="m-0 text-xs text-muted">Los cambios aquí son solo para esta fecha. Los demás meses se cambian en Recurrentes.</p>}

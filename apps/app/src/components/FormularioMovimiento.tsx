@@ -73,6 +73,7 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
   const [repetir, setRepetir] = useState<Repetir>(inicial.repetir ?? "no");
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [incluido, setIncluido] = useState(false);
   const importeRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -116,7 +117,12 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
       .slice(0, 3);
   }, [descripcion, fuente, tipo]);
 
+  // R17: un movimiento realizado con fecha igual o anterior a la última conciliación de su cuenta.
+  const conciliada = useMemo(() => (fuente?.list("balance_adjustments") ?? [])
+    .filter((a) => a.target_kind === "account" && a.account_id === cuenta).map((a) => String(a.date)).sort().at(-1) ?? null, [fuente, cuenta]);
+  const preguntaConciliacion = !editando && conciliada !== null && estado === "done" && fechaSel <= conciliada;
   const fila = (): Record<string, string | number | boolean> => ({
+    ...(preguntaConciliacion && incluido ? { affects_balance: false, included_in: "reconciliation" } : {}),
     direction: tipo,
     status: estado,
     ...(descripcion.trim() ? { description: descripcion.trim() } : {}),
@@ -346,6 +352,18 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
               opciones={[{ valor: "no", texto: "No se repite" }, { valor: "mensual", texto: "Cada mes" }, { valor: "semanal", texto: "Cada semana" }] as const} />}
             {repetir !== "no" && <p className="m-0 text-xs text-muted">Se crea un {tipo === "expense" ? "gasto" : "ingreso"} fijo desde {fechaCorta(fechaSel)}. Lo cambias o pausas en Recurrentes.</p>}
           </div>
+        )}
+
+        {preguntaConciliacion && (
+          <fieldset className="m-0 flex flex-col gap-2 rounded-control border border-warning/30 bg-warning/8 p-3">
+            <legend className="sr-only">Conciliación</legend>
+            <span className="text-sm">Es anterior a tu conciliación del {fechaCorta(conciliada!)}. ¿Ya estaba incluido en ese saldo?</span>
+            <div className="flex gap-2">
+              <Pildora activo={!incluido} onClick={() => setIncluido(false)}>No, cambia el saldo</Pildora>
+              <Pildora activo={incluido} onClick={() => setIncluido(true)}>Sí, ya estaba</Pildora>
+            </div>
+            {incluido && <span className="text-xs text-muted">Cuenta en Análisis, pero tu saldo no cambia.</span>}
+          </fieldset>
         )}
 
         {error && <Aviso>{error}</Aviso>}

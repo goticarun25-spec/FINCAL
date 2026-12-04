@@ -74,3 +74,36 @@ test("Sueldo quincenal: los días de pago llegan al motor y cada quincena es un 
   const sueldos = pen.flows.filter((f) => f.kind === "income" && f.effectiveDate <= "2027-01-31").map((f) => f.effectiveDate);
   assert.deepEqual(sueldos, ["2026-12-15", "2026-12-31", "2027-01-15", "2027-01-31"]);
 });
+
+test("R10 y R17: transferencias y conciliaciones llegan al motor", async () => {
+  const { Repository } = await import("../src/repository.ts");
+  const { MemoryStore } = await import("../src/store.ts");
+  const { engineInput } = await import("../src/engine-data.ts");
+  const { computeSnapshot, realBalance } = await import("@fincal/engine");
+  const U = "00000000-0000-4000-8000-0000000000a1";
+  const SUELDO = "00000000-0000-4000-8000-0000000000c1";
+  const AHORRO = "00000000-0000-4000-8000-0000000000c2";
+  const repo = new Repository(new MemoryStore(U, "t"));
+  await repo.upsert("profiles", U, { base_currency: "PEN", time_zone: "America/Lima" });
+  await repo.upsert("settings", U, { reserve_mode: "fixed", reserve_fixed_minor: 0 });
+  await repo.upsert("accounts", SUELDO, { name: "Sueldo", currency: "PEN", opening_balance_minor: 425000, opening_date: "2026-12-01", include_in_available: true });
+  await repo.upsert("accounts", AHORRO, { name: "Ahorro", kind: "ahorro", currency: "PEN", opening_balance_minor: 300000, opening_date: "2026-12-01", include_in_available: false });
+  const disponible = () => {
+    const i = engineInput(repo, U);
+    return computeSnapshot(i.data, "2026-12-03", i.options).byCurrency.PEN!.available;
+  };
+  assert.equal(disponible().usable, 425000n);
+  // Pasar S/ 500 al ahorro baja el disponible en S/ 500; no es ingreso ni gasto.
+  await repo.upsert("transfers", "00000000-0000-4000-8000-0000000000f1", {
+    kind: "internal", status: "done", from_account_id: SUELDO, to_account_id: AHORRO, amount_from_minor: 50000, amount_to_minor: 50000,
+    currency_from: "PEN", currency_to: "PEN", due_date: "2026-12-03", done_date: "2026-12-03",
+  });
+  assert.equal(disponible().usable, 375000n);
+  const i = engineInput(repo, U);
+  assert.equal(realBalance(i.data.accounts.find((a) => a.id === AHORRO)!, i.data, "2026-12-03"), 350000n);
+  // Conciliación: el banco dice 3,732.50 → ajuste de −17.50.
+  await repo.upsert("balance_adjustments", "00000000-0000-4000-8000-0000000000b1", {
+    target_kind: "account", account_id: SUELDO, date: "2026-12-03", previous_minor: 375000, new_minor: 373250, delta_minor: -1750,
+  });
+  assert.equal(disponible().usable, 373250n);
+});

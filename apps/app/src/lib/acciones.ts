@@ -21,21 +21,22 @@ export function useAcciones() {
 
   const aplicar = useCallback(async (item: Item, cambios: Record<string, string | number | boolean | null>, texto: string) => {
     if (!fuente) return;
-    const id = await asegurarGuardado(fuente, item);
-    const fila = fuente.get("movements", id) ?? item.fila;
+    const tabla = item.tabla;
+    const id = tabla === "movements" ? await asegurarGuardado(fuente, item) : item.id;
+    const fila = fuente.get(tabla, id) ?? item.fila;
     const previo = camposPrevios({ ...fila, id }, Object.keys(cambios));
-    await fuente.upsert("movements", id, cambios);
+    await fuente.upsert(tabla, id, cambios);
     cambio();
     const monto = dinero(item.tipo === "expense" ? -item.monto : item.monto, item.moneda, { signo: item.tipo === "income" });
-    avisar({ texto, detalle: `${item.nombre} ${monto}`, deshacer: async () => { await fuente.upsert("movements", id, previo); cambio(); } });
+    avisar({ texto, detalle: `${item.nombre} ${monto}`, deshacer: async () => { await fuente.upsert(tabla, id, previo); cambio(); } });
   }, [fuente, cambio, avisar]);
 
   return {
-    pagar: (item: Item, el: CivilDate) => aplicar(item, { status: "done", done_date: el, done_at: new Date().toISOString() },
-      `${item.tipo === "expense" ? "Pagado" : "Cobrado"} el ${fechaCorta(el)}`),
-    desmarcar: (item: Item) => aplicar(item, { status: "pending", done_date: null, done_at: null },
+    pagar: (item: Item, el: CivilDate) => aplicar(item, { status: "done", done_date: el, ...(item.tabla === "movements" ? { done_at: new Date().toISOString() } : {}) },
+      `${item.tipo === "expense" ? "Pagado" : item.tipo === "income" ? "Cobrado" : "Hecha"} el ${fechaCorta(el)}`),
+    desmarcar: (item: Item) => aplicar(item, { status: "pending", done_date: null, ...(item.tabla === "movements" ? { done_at: null } : {}) },
       item.tipo === "expense" ? "Vuelve a «Por pagar»" : "Vuelve a «Por cobrar»"),
-    cancelar: (item: Item) => aplicar(item, { status: "cancelled", ...(item.reglaId ? { is_exception: true } : {}) }, "Movimiento cancelado"),
+    cancelar: (item: Item) => aplicar(item, { status: "cancelled", ...(item.reglaId ? { is_exception: true } : {}) }, item.tipo === "transfer" ? "Transferencia cancelada" : "Movimiento cancelado"),
     reprogramar: async (item: Item, a: CivilDate) => {
       if (!item.reglaId || !fuente || !calculo) return aplicar(item, { due_date: a }, `Movido al ${fechaCorta(a)}`);
       const regla = fuente.get("recurring_rules", item.reglaId);

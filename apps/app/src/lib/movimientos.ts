@@ -6,14 +6,19 @@ import { categorias, type Categoria } from "./categorias.ts";
 
 export type Fila = Record<string, unknown> & { id: string };
 
+/** «Categoría» visual de las transferencias (no es una categoría guardada). */
+const TRANSFERENCIA: Categoria = { id: "transferencia", nombre: "Transferencia", tipo: "expense", icono: "transferencia", color: "#579BE8" };
+
 /** Un movimiento tal como lo muestra la lista (guardado o calculado de una regla). */
 export interface Item {
   readonly id: string;
+  /** Tabla donde vive: un movimiento o una transferencia entre cuentas (R10). */
+  readonly tabla: "movements" | "transfers";
   /** false: ocurrencia calculada en memoria; se guarda al actuar sobre ella. */
   readonly guardado: boolean;
   readonly fila: Fila;
   readonly nombre: string;
-  readonly tipo: "income" | "expense";
+  readonly tipo: "income" | "expense" | "transfer";
   readonly estado: "done" | "pending" | "planned";
   readonly monto: bigint;
   readonly moneda: CurrencyCode;
@@ -51,7 +56,7 @@ export function useMovimientos(hasta: string): DatosMovimientos | null {
       const regla = typeof f.recurring_rule_id === "string" ? f.recurring_rule_id : null;
       const cat = typeof f.category_id === "string" ? cats.get(f.category_id) : undefined;
       items.push({
-        id: f.id, guardado, fila: f,
+        id: f.id, tabla: "movements", guardado, fila: f,
         nombre: String(f.description ?? "") || (regla ? String(reglas.get(regla)?.name ?? "") : "") || cat?.nombre || (f.direction === "income" ? "Ingreso" : "Gasto"),
         tipo: f.direction === "income" ? "income" : "expense",
         estado, monto: BigInt(Number(f.amount_minor ?? 0)), moneda: String(f.currency ?? "PEN") as CurrencyCode,
@@ -69,6 +74,20 @@ export function useMovimientos(hasta: string): DatosMovimientos | null {
         source: v.source, account_id: v.accountId, due_date: v.dueDate, recurring_rule_id: v.recurringRuleId,
         occurrence_date: v.occurrenceDate, description: r?.name, category_id: r?.category_id,
       }, false);
+    }
+    // Transferencias entre cuentas: no son ingreso ni gasto, pero se ven en la lista.
+    for (const t of fuente.list("transfers")) {
+      if (t.status === "cancelled" || t.kind !== "internal") continue;
+      const estado = t.status === "done" ? "done" : t.status === "planned" ? "planned" : "pending";
+      const vence = String(t.due_date);
+      const de = cuentas.get(String(t.from_account_id)) ?? "";
+      const a = cuentas.get(String(t.to_account_id)) ?? "";
+      items.push({
+        id: t.id, tabla: "transfers", guardado: true, fila: t, nombre: `${de} → ${a}`, tipo: "transfer", estado,
+        monto: BigInt(Number(t.amount_from_minor ?? 0)), moneda: String(t.currency_from ?? "PEN") as CurrencyCode,
+        fecha: estado === "done" && typeof t.done_date === "string" ? t.done_date : vence, vence,
+        atrasado: estado !== "done" && vence < hoy, reglaId: null, cuenta: de, categoria: TRANSFERENCIA,
+      });
     }
     items.sort((a, b) => b.fecha.localeCompare(a.fecha) || a.nombre.localeCompare(b.nombre));
     return { hoy, items };

@@ -27,7 +27,7 @@ const diaLargo = (f: CivilDate, hoy: CivilDate) => {
   return f === hoy ? `Hoy · ${texto}` : f === addDays(hoy, -1) ? `Ayer · ${texto}` : titulo(texto);
 };
 const conSigno = (i: Item) => dinero(i.tipo === "expense" ? -i.monto : i.monto, i.moneda, { signo: i.tipo === "income" });
-const suma = (lista: readonly Item[]) => lista.reduce((t, i) => t + (i.tipo === "income" ? i.monto : -i.monto), 0n);
+const suma = (lista: readonly Item[]) => lista.reduce((t, i) => t + (i.tipo === "income" ? i.monto : i.tipo === "expense" ? -i.monto : 0n), 0n);
 
 function Fila({ item, hoy, activo, onElegir }: { item: Item; hoy: CivilDate; activo: boolean; onElegir: () => void }) {
   const [etiqueta, color] = ESTADOS[item.tipo][item.estado];
@@ -118,7 +118,7 @@ export function Movimientos() {
     if (!datos) return null;
     const { hoy, items } = datos;
     const q = buscar.trim().toLowerCase();
-    const filtro = (i: Item) => (tipo === "todos" || i.tipo === tipo) && (!cuenta || i.fila.account_id === cuenta)
+    const filtro = (i: Item) => (tipo === "todos" || i.tipo === tipo) && (!cuenta || i.fila.account_id === cuenta || i.fila.from_account_id === cuenta || i.fila.to_account_id === cuenta)
       && (!categoria || i.categoria?.id === categoria) && (!q || i.nombre.toLowerCase().includes(q));
     const delMes = (f: CivilDate) => f.slice(0, 7) === mes;
     const hechos = items.filter((i) => i.estado === "done" && delMes(i.fecha));

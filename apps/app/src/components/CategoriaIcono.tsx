@@ -17,6 +17,7 @@ const RUTAS: Record<string, string> = {
   bonos: "M4 11h16v9H4zM3 8h18v3H3zM12 8v12M12 8c-2-4-6-3-5 0M12 8c2-4 6-3 5 0",
   reembolsos: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5",
   otros: "M5 12h.01M12 12h.01M19 12h.01",
+  transferencia: "M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7",
 };
 
 export function CategoriaIcono({ icono, color, tam = 36, apagado = false }: { icono: string; color: string; tam?: number; apagado?: boolean }) {
