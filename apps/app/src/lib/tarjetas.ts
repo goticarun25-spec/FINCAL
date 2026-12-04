@@ -58,7 +58,9 @@ export function useTarjetas() {
         moneda: m,
         deuda: de.reduce((s, t) => s + t.deuda, 0n),
         proximo: pagos[0] ?? null,
-        disponible: conLimite.length ? conLimite.reduce((s, t) => s + (t.disponible ?? 0n), 0n) : null,
+        // Una tarjeta pasada de su límite aporta 0, no un número negativo.
+        disponible: conLimite.length ? conLimite.reduce((s, t) => s + ((t.disponible ?? 0n) > 0n ? t.disponible! : 0n), 0n) : null,
+        exceso: conLimite.reduce((s, t) => s + (t.deuda > t.limite! ? t.deuda - t.limite! : 0n), 0n),
         limite: conLimite.reduce((s, t) => s + (t.limite ?? 0n), 0n),
         sinFecha: de.reduce((s, t) => s + t.sinFecha, 0n),
       };

@@ -43,12 +43,14 @@ function Uso({ t }: { t: TarjetaVista }) {
   if (t.uso === null || t.limite === null) return null;
   const pct = Math.min(100, Math.max(0, t.uso));
   const color = pct >= 90 ? "bg-expense" : pct >= 70 ? "bg-warning" : "bg-info";
+  const exceso = t.deuda - t.limite;
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex w-full flex-col gap-1.5">
       <div role="img" aria-label={`Usas ${dinero(t.deuda, t.moneda)} de un límite de ${dinero(t.limite, t.moneda)} (${Math.round(t.uso)} %)`} className="h-2 overflow-hidden rounded-full bg-border">
         <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
       </div>
-      <div className="num flex justify-between text-xs text-muted"><span>{Math.round(t.uso)} % usado</span><span>Disponible {dinero(t.disponible ?? 0n, t.moneda)}</span></div>
+      <div className="num flex justify-between gap-3 text-xs text-muted"><span>{Math.round(t.uso)} % usado</span>
+        {exceso > 0n ? <span className="text-expense">Pasaste el límite por {dinero(exceso, t.moneda)}</span> : <span>Disponible {dinero(t.disponible ?? 0n, t.moneda)}</span>}</div>
     </div>
   );
 }
@@ -58,7 +60,7 @@ function Datos({ t, hoy }: { t: TarjetaVista; hoy: CivilDate }) {
     <div className="flex flex-col"><dt className="text-xs text-muted">{titulo}</dt><dd className={`m-0 ${color}`}>{valor}</dd>{sub && <dd className="m-0 text-xs text-muted">{sub}</dd>}</div>
   );
   return (
-    <dl className="num m-0 grid grid-cols-3 gap-2 border-t border-border pt-3 text-sm">
+    <dl className="num m-0 grid w-full grid-cols-3 gap-2 border-t border-border pt-3 text-sm">
       {celda("Límite", t.limite !== null ? dinero(t.limite, t.moneda) : "—")}
       {t.proximoPago ? celda("Pagar", dinero(t.proximoPago.monto, t.moneda), `hasta ${fechaCorta(t.proximoPago.fecha)}`, "text-warning") : celda("Pagar", "—")}
       {t.cierre ? celda("Cierre", fechaCorta(t.cierre), `en ${dias(hoy, t.cierre)} días`) : celda("Cierre", "—")}
@@ -167,6 +169,8 @@ function EditorTarjeta({ t, hoy, onCerrar }: { t: TarjetaVista | null; hoy: Civi
           </div>
         </div>
       )}
+      {(() => { const d = leerImporte(deuda), l = leerImporte(limite); return d !== null && l !== null && l > 0n && d > l && !bloquearDeuda
+        ? <Aviso tipo="info">La deuda es mayor que el límite. Si es correcto, puedes guardar igual; si no, revisa los dos montos.</Aviso> : null; })()}
       <p className="m-0 flex items-start gap-2 text-xs text-muted"><Icon name="escudo" size={16} className="shrink-0 text-income" />{NO_PEDIMOS}</p>
       {error && <Aviso>{error}</Aviso>}
       <button type="button" onClick={() => void guardar()} className="press min-h-[52px] cursor-pointer rounded-control border-0 bg-primary font-semibold text-on-primary hover:bg-primary-hover">{t ? "Guardar cambios" : "Agregar tarjeta"}</button>
@@ -240,7 +244,7 @@ export function Tarjetas() {
             <div className="rounded-card border border-border bg-card px-4 py-3"><div className="text-xs text-muted">Próximo pago</div>
               {r.proximo ? <><div className="text-xl font-semibold text-warning">{dinero(r.proximo.monto, r.moneda)}</div><div className="text-xs text-muted">{fechaCorta(r.proximo.fecha)} · {r.proximo.tarjeta}</div></> : <div className="text-xl font-semibold text-muted">—</div>}</div>
             <div className="rounded-card border border-border bg-card px-4 py-3"><div className="text-xs text-muted">Crédito disponible</div>
-              {r.disponible !== null ? <><div className="text-xl font-semibold">{dinero(r.disponible, r.moneda)}</div><div className="text-xs text-muted">de {dinero(r.limite, r.moneda)} con límite</div></> : <div className="text-xl font-semibold text-muted">—</div>}</div>
+              {r.disponible !== null ? <><div className="text-xl font-semibold">{dinero(r.disponible, r.moneda)}</div>{r.exceso > 0n ? <div className="text-xs text-expense">pasaste el límite por {dinero(r.exceso, r.moneda)}</div> : <div className="text-xs text-muted">de {dinero(r.limite, r.moneda)} con límite</div>}</> : <div className="text-xl font-semibold text-muted">—</div>}</div>
             <div className="rounded-card border border-border bg-card px-4 py-3"><div className="text-xs text-muted">Deuda sin fecha</div><div className="text-xl font-semibold">{dinero(r.sinFecha, r.moneda)}</div><div className="text-xs text-muted">se reserva completa</div></div>
           </section>
         ))}

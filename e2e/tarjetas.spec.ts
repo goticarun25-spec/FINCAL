@@ -64,3 +64,23 @@ test("activar, agregar dos tarjetas y ver sus cifras", async ({ page, isMobile }
   await irA(page, "Inicio");
   await expect(page.getByText(patron("S/ 0.00", "^", "$")).first()).toBeVisible();
 });
+
+test("una tarjeta pasada de su límite no muestra disponible negativo", async ({ page, isMobile }) => {
+  await abrirDemo(page);
+  await ajustes(page, isMobile);
+  await page.getByRole("switch", { name: /Tarjetas de crédito/ }).click();
+  await abrirTarjetas(page, isMobile);
+  await page.getByRole("button", { name: "+ Agregar", exact: true }).click();
+  const h = page.getByRole("dialog", { name: "Agregar tarjeta" });
+  await h.getByLabel("Nombre").fill("BBVA");
+  await h.getByLabel("Deuda actual").fill("1000");
+  await h.getByRole("button", { name: /Más datos/ }).click();
+  await h.getByLabel("Límite de crédito").fill("500");
+  await expect(h.getByText("La deuda es mayor que el límite")).toBeVisible();
+  await h.getByRole("button", { name: "Agregar tarjeta" }).click();
+  const resumen = page.getByRole("region", { name: /Resumen de tarjetas/ });
+  await expect(resumen).toContainText(patron("Crédito disponibleS/ 0"));
+  await expect(resumen).toContainText(patron("pasaste el límite por S/ 500"));
+  await expect(resumen).not.toContainText("−");
+  await expect(page.getByRole("button", { name: /BBVA/ }).first()).toContainText(patron("Pasaste el límite por S/ 500"));
+});
