@@ -12,6 +12,15 @@ export interface EstadoDatos {
   pendientes: number;
   error: string | null;
   sincronizar: () => Promise<void>;
+  /** Cambia cada vez que la base local cambia (sincronización o cambio del usuario). */
+  version: number;
+  /** Avisa que la app escribió en la base local: recalcula pantallas y sincroniza. */
+  cambio: () => void;
+  /** La base de este dispositivo ya recibió datos del servidor al menos una vez. */
+  sincronizadoAlgunaVez: boolean;
+  /** Modo de demostración: datos de ejemplo en memoria, que no se guardan ni se envían. */
+  demo: boolean;
+  setDemo: (activo: boolean) => void;
   /** Cierra la sesión. Si hay cambios sin enviar y no se aceptó descartarlos, lanza PendingChangesError. */
   cerrarSesion: (descartarPendientes: boolean) => Promise<void>;
 }
@@ -41,6 +50,8 @@ export function DatosProvider({ children }: { children: ReactNode }) {
   const [pendientes, setPendientes] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const sync = useRef<Synchronizer | null>(null);
+  const [version, setVersion] = useState(0);
+  const [demo, setDemo] = useState(false);
 
   // Abre la base local de este usuario (una por usuario) y el sincronizador.
   useEffect(() => {
@@ -79,6 +90,7 @@ export function DatosProvider({ children }: { children: ReactNode }) {
       }
       setError(reporte.error ?? null);
       if (!reporte.error) setUltima(Date.now());
+      if (reporte.pulled > 0 || reporte.pushed > 0) setVersion((v) => v + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -106,6 +118,7 @@ export function DatosProvider({ children }: { children: ReactNode }) {
   }, [repo, sincronizar]);
 
   const cerrarSesion = async (descartarPendientes: boolean) => {
+    setDemo(false);
     if (repo) {
       if (repo.pendingCount() > 0 && !descartarPendientes) throw new PendingChangesError(repo.pendingCount());
       await repo.signOut({ discardPending: true });
@@ -113,8 +126,15 @@ export function DatosProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
   };
 
+  const cambio = () => {
+    setVersion((v) => v + 1);
+    if (repo) setPendientes(repo.pendingCount());
+    void sincronizar();
+  };
+  const sincronizadoAlgunaVez = repo ? repo.store.read((st) => st.meta.lastPulledRev > 0) : false;
+
   return (
-    <Contexto.Provider value={{ listo: repo !== null, repo, sincronizando, ultimaSincronizacion: ultima, pendientes, error, sincronizar, cerrarSesion }}>
+    <Contexto.Provider value={{ listo: repo !== null, repo, sincronizando, ultimaSincronizacion: ultima, pendientes, error, sincronizar, cerrarSesion, version, cambio, sincronizadoAlgunaVez, demo, setDemo }}>
       {children}
     </Contexto.Provider>
   );

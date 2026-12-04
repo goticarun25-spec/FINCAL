@@ -1,0 +1,173 @@
+/**
+ * Convierte las filas de la base local (columnas de la base de datos, en snake_case) en los
+ * datos que recibe el motor. Es el único punto donde se traduce de un modelo al otro, para que
+ * Inicio, Calendario y Análisis calculen siempre con lo mismo (I11).
+ *
+ * Tablas que se leen hoy: perfil, ajustes, cuentas, tarjetas, reglas recurrentes y movimientos.
+ * Transferencias, ajustes de saldo, cuotas, estados de cuenta y préstamos se agregan con sus
+ * pantallas (fases 5 y 6); mientras no existan en la app, se pasan vacíos.
+ */
+import type {
+  Account,
+  CivilDate,
+  CreditCard,
+  CurrencyCode,
+  EngineData,
+  Movement,
+  RecurringTemplate,
+  ReserveConfig,
+  SnapshotOptions,
+} from "../../engine/src/index.ts";
+import type { Fields, JsonValue } from "./store.ts";
+
+/** Lo mínimo que se necesita del repositorio: las filas vivas de una tabla. */
+export interface RowSource {
+  list(table: string): (Fields & { id: string })[];
+}
+
+type Row = Fields & { id: string };
+
+const str = (v: JsonValue | undefined): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
+const num = (v: JsonValue | undefined): number | undefined => (typeof v === "number" ? v : typeof v === "string" && v !== "" ? Number(v) : undefined);
+const minor = (v: JsonValue | undefined): bigint => {
+  const n = num(v);
+  return n === undefined || !Number.isFinite(n) ? 0n : BigInt(Math.trunc(n));
+};
+const optMinor = (v: JsonValue | undefined): bigint | undefined => (num(v) === undefined ? undefined : minor(v));
+const bool = (v: JsonValue | undefined, fallback: boolean): boolean => (typeof v === "boolean" ? v : fallback);
+const date = (v: JsonValue | undefined): CivilDate | undefined => {
+  const s = str(v);
+  return s ? s.slice(0, 10) : undefined;
+};
+
+/** Copia solo las propiedades definidas (exactOptionalPropertyTypes). */
+function defined<T extends object>(obj: T): T {
+  return Object.fromEntries(Object.entries(obj).filter(([, value]) => value !== undefined)) as T;
+}
+
+export function toAccount(r: Row): Account {
+  return {
+    id: r.id,
+    currency: (str(r.currency) ?? "PEN") as CurrencyCode,
+    openingBalance: minor(r.opening_balance_minor),
+    openingDate: date(r.opening_date) ?? "1970-01-01",
+    includeInAvailable: bool(r.include_in_available, true),
+    status: r.status === "archived" ? "archived" : "active",
+  };
+}
+
+export function toCard(r: Row): CreditCard {
+  const offset = num(r.first_installment_offset);
+  const policy = str(r.payment_policy);
+  return defined({
+    id: r.id,
+    name: str(r.name) ?? "",
+    currency: (str(r.currency) ?? "PEN") as CurrencyCode,
+    openingDebt: minor(r.opening_debt_minor),
+    openingDate: date(r.opening_debt_date) ?? "1970-01-01",
+    creditLimit: optMinor(r.credit_limit_minor),
+    closingDay: num(r.closing_day),
+    dueDay: num(r.due_day),
+    firstInstallmentOffset: offset === 1 ? 1 : offset === 0 ? 0 : undefined,
+    paymentPolicy: policy === "total" || policy === "minimum" || policy === "fixed" ? policy : undefined,
+    paymentFixed: optMinor(r.payment_fixed_minor),
+    paymentAccountId: str(r.default_payment_account_id),
+    status: r.status === "archived" ? "archived" : "active",
+  } as CreditCard);
+}
+
+export function toTemplate(r: Row): RecurringTemplate {
+  const days = Array.isArray(r.semimonthly_days) ? r.semimonthly_days.map((d) => Number(d)) : undefined;
+  const liability = str(r.liability_id);
+  return defined({
+    id: r.id,
+    rule: defined({
+      frequency: str(r.frequency) ?? "monthly",
+      interval: num(r.interval) ?? 1,
+      startDate: date(r.start_date) ?? "1970-01-01",
+      endDate: date(r.end_date),
+      byMonthDay: num(r.by_month_day),
+      semimonthlyDays: days && days.length === 2 ? [days[0], days[1]] : undefined,
+      weekendPolicy: str(r.weekend_policy) ?? "keep",
+      status: str(r.status) ?? "active",
+    }),
+    direction: r.direction === "income" ? "income" : "expense",
+    amount: minor(r.amount_minor),
+    currency: (str(r.currency) ?? "PEN") as CurrencyCode,
+    source: r.source === "card" ? "card" : "account",
+    accountId: str(r.account_id),
+    cardId: str(r.card_id),
+    initialStatus: r.initial_status === "planned" ? "planned" : "pending",
+    incomeClass: r.income_class === "extraordinary" ? "extraordinary" : r.income_class === "ordinary" ? "ordinary" : undefined,
+    loan: liability
+      ? { liabilityId: liability, principal: minor(r.principal_minor), interest: minor(r.interest_minor), fee: minor(r.fee_minor) }
+      : undefined,
+    generatedUntil: date(r.generated_until),
+  } as RecurringTemplate);
+}
+
+export function toMovement(r: Row): Movement {
+  return defined({
+    id: r.id,
+    direction: r.direction === "income" ? "income" : "expense",
+    status: (str(r.status) ?? "pending") as Movement["status"],
+    amount: minor(r.amount_minor),
+    currency: (str(r.currency) ?? "PEN") as CurrencyCode,
+    source: (str(r.source) ?? "account") as Movement["source"],
+    accountId: str(r.account_id),
+    cardId: str(r.card_id),
+    liabilityId: str(r.liability_id),
+    chargeKind: str(r.charge_kind) as Movement["chargeKind"],
+    dueDate: date(r.due_date) ?? "1970-01-01",
+    doneDate: date(r.done_date),
+    affectsBalance: bool(r.affects_balance, true),
+    includedIn: str(r.included_in) as Movement["includedIn"],
+    incomeClass: str(r.income_class) as Movement["incomeClass"],
+    recurringRuleId: str(r.recurring_rule_id),
+    occurrenceDate: date(r.occurrence_date),
+  } as Movement);
+}
+
+export function toReserve(settings: Row | undefined): ReserveConfig {
+  if (settings?.reserve_mode === "percent") {
+    return { mode: "percent", basisPoints: minor(settings.reserve_percent_bp), floor: minor(settings.reserve_floor_minor) };
+  }
+  return { mode: "fixed", amount: minor(settings?.reserve_fixed_minor) };
+}
+
+export interface EngineInput {
+  readonly data: EngineData;
+  readonly options: SnapshotOptions;
+  readonly timeZone: string;
+  readonly onboardingDone: boolean;
+  readonly cardsEnabled: boolean;
+}
+
+/** Lee la base local de un usuario y prepara la entrada del motor. */
+export function engineInput(source: RowSource, userId: string): EngineInput {
+  const profile = source.list("profiles").find((r) => r.id === userId);
+  const settings = source.list("settings").find((r) => r.id === userId);
+  const rules = source.list("recurring_rules");
+  const baseCurrency = (str(profile?.base_currency) ?? "PEN") as CurrencyCode;
+  return {
+    data: {
+      accounts: source.list("accounts").map(toAccount),
+      movements: source.list("movements").map(toMovement),
+      transfers: [],
+      adjustments: [],
+      cards: source.list("credit_cards").map(toCard),
+      plans: [],
+      liabilities: [],
+      recurring: rules.map(toTemplate),
+    },
+    options: {
+      baseCurrency,
+      reserve: toReserve(settings),
+      userSince: date(profile?.created_at) ?? "1970-01-01",
+      primaryIncomeRuleIds: rules.filter((r) => r.is_primary_income === true && r.status !== "cancelled").map((r) => r.id),
+    },
+    timeZone: str(profile?.time_zone) ?? "America/Lima",
+    onboardingDone: bool(profile?.onboarding_done, false),
+    cardsEnabled: bool(settings?.cards_enabled, false),
+  };
+}

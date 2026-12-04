@@ -7,6 +7,7 @@ import { Protegida } from "./layout/Protegida.tsx";
 import { SesionProvider } from "./lib/auth.tsx";
 import { DatosProvider } from "./lib/datos.tsx";
 import { Inicio } from "./pages/Inicio.tsx";
+import { Bienvenida } from "./pages/Bienvenida.tsx";
 import { Ajustes } from "./pages/Ajustes.tsx";
 import { Entrar, Legal, NuevaContrasena, Recuperar, Registro, SegundoFactor, Verificar } from "./pages/Cuenta.tsx";
 import { Analisis, Calendario, Cuentas, Movimientos, NoEncontrada, NuevoMovimiento, Recurrentes, Tarjetas } from "./pages/Secciones.tsx";
@@ -28,6 +29,7 @@ createRoot(raiz).render(
             <Route path="/mfa" element={<SegundoFactor />} />
             <Route path="/terminos" element={<Legal tipo="terminos" />} />
             <Route path="/privacidad" element={<Legal tipo="privacidad" />} />
+            <Route path="/bienvenida" element={<Protegida><Bienvenida /></Protegida>} />
             <Route element={<Protegida><AppShell /></Protegida>}>
               <Route index element={<Inicio />} />
               <Route path="calendario" element={<Calendario />} />
