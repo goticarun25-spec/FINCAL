@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { addDays, type CivilDate, type CurrencyCode, type DayPanel } from "@fincal/engine";
 import { EstadoSync } from "../components/Cabecera.tsx";
 import { Segmentado } from "../components/Formulario.tsx";
@@ -6,6 +6,12 @@ import { Icon } from "../components/Icon.tsx";
 import { cuadriculaMes, lunes, useCalendario, type ItemDia } from "../lib/calendario.ts";
 import { dinero } from "../lib/formato.ts";
 import { useNuevoMovimiento } from "../lib/formulario.tsx";
+import { useMovimientos, type Item } from "../lib/movimientos.ts";
+import { useAcciones } from "../lib/acciones.ts";
+import { DetalleMovimiento, ESTADOS } from "../components/DetalleMovimiento.tsx";
+
+/** Lo que una fila del calendario puede hacer: abrir su detalle y arrastrarse a otro día. */
+const Acciones = createContext<{ item: (id: string) => Item | undefined; abrir: (id: string) => void }>({ item: () => undefined, abrir: () => {} });
 
 type Vista = "mes" | "semana" | "dia" | "agenda";
 const VISTAS = [
@@ -50,20 +56,32 @@ const ESTADO = { done: "Realizado", pending: "Pendiente", planned: "Previsto" } 
 function Fila({ item, moneda, queda }: { item: ItemDia; moneda: CurrencyCode; queda?: bigint }) {
   const ingreso = item.tipo === "income";
   const previsto = item.estado === "planned";
-  return (
-    <div className="flex items-center gap-3 rounded-card border border-border bg-card px-3 py-2.5">
+  const ctx = useContext(Acciones);
+  const completo = ctx.item(item.id);
+  const color = ESTADOS[item.tipo][item.estado][1];
+  const contenido = (
+    <>
       <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-surface"><Marca item={item} tam={9} /></span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className={`truncate text-sm font-medium ${previsto ? "italic" : ""}`}>{item.nombre}</span>
-        <span className="text-xs text-muted">{ESTADO[item.estado]}{item.atrasado ? " · atrasado" : ""}{item.recurrente ? " · se repite" : ""}</span>
+        <span className="text-xs text-muted"><span className={item.atrasado ? "text-warning" : color}>{item.atrasado ? "Atrasado" : ESTADOS[item.tipo][item.estado][0]}</span>{item.recurrente ? " · se repite" : ""}</span>
       </span>
       <span className="flex flex-col items-end">
-        <span className={`num text-sm font-semibold ${ingreso ? "text-income" : "text-expense"} ${previsto ? "italic" : ""}`}>
+        <span className={`num text-sm font-semibold ${color} ${previsto ? "italic" : ""}`}>
           {dinero(ingreso ? item.monto : -item.monto, moneda, { signo: ingreso })}
         </span>
         {queda !== undefined && <span className="num text-xs text-muted">queda {dinero(queda, moneda)}</span>}
       </span>
-    </div>
+    </>
+  );
+  const clase = "flex w-full items-center gap-3 rounded-card border border-border bg-card px-3 py-2.5 text-left text-text";
+  if (!completo) return <div className={clase}>{contenido}</div>;
+  const mover = item.estado !== "done";
+  return (
+    <button type="button" onClick={() => ctx.abrir(item.id)} draggable={mover}
+      onDragStart={(e) => { e.dataTransfer.setData("text/plain", item.id); e.dataTransfer.effectAllowed = "move"; }}
+      title={mover ? "Toca para ver acciones o arrástralo a otro día" : undefined}
+      className={`press cursor-pointer hover:border-border-strong ${mover ? "md:cursor-grab" : ""} ${clase}`}>{contenido}</button>
   );
 }
 
@@ -106,6 +124,7 @@ function PanelDia({ fecha, hoy, dia, items, moneda, onCerrar }: {
         </section>
       ))}
       {grupos.length === 0 && <p className="m-0 rounded-card border border-dashed border-border p-4 text-sm text-muted">Sin movimientos este día. El saldo no cambia.</p>}
+      {items.some((i) => i.estado !== "done") && <p className="m-0 hidden text-xs text-muted md:block">Toca un movimiento para pagarlo o editarlo, o arrástralo a otro día del mes.</p>}
       <button type="button" onClick={() => { onCerrar?.(); abrirDia(fecha); }}
         className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text">+ Movimiento este día</button>
     </div>
@@ -142,6 +161,12 @@ export function Calendario() {
   const desde = [grilla[0]!, semanaDesde].sort()[0]!;
   const hasta = [grilla[grilla.length - 1]!, addDays(semanaDesde, 6), addDays(base, 62)].sort().at(-1)!;
   const cal = useCalendario(desde, hasta);
+  const movs = useMovimientos(hasta.slice(0, 7));
+  const acc = useAcciones();
+  const [detalle, setDetalle] = useState<string | null>(null);
+  const [destino, setDestino] = useState<CivilDate | null>(null);
+  const porId = useMemo(() => new Map((movs?.items ?? []).map((i) => [i.id, i])), [movs]);
+  const acciones = useMemo(() => ({ item: (id: string) => porId.get(id), abrir: (id: string) => { setDetalle(id); setHoja(true); } }), [porId]);
 
   useEffect(() => {
     if (cal && sel === null) {
@@ -152,8 +177,10 @@ export function Calendario() {
 
   if (!cal || !sel || !mes) return <div role="status" className="p-8 text-sm text-muted">Calculando tu calendario…</div>;
   const { hoy, moneda, dias, items } = cal;
+  const itemDetalle = detalle ? porId.get(detalle) ?? null : null;
 
   const elegir = (f: CivilDate) => {
+    setDetalle(null);
     setSel(f);
     setMes(mesDe(f));
     setHoja(true);
@@ -177,9 +204,19 @@ export function Calendario() {
     const fuera = mesDe(f) !== mes;
     const esHoy = f === hoy;
     const activo = f === sel;
-    const fondo = d?.risk === "critical" ? "border-expense" : activo ? "border-info" : esHoy ? "border-info/50" : "border-border";
+    const fondo = destino === f ? "border-income" : d?.risk === "critical" ? "border-expense" : activo ? "border-info" : esHoy ? "border-info/50" : "border-border";
+    const anterior = dias.get(addDays(f, -1));
+    const igual = d !== undefined && anterior !== undefined && d.closing === anterior.closing && lista.length === 0;
     return (
       <button key={f} type="button" onClick={() => elegir(f)} aria-pressed={activo}
+        onDragOver={(e) => { e.preventDefault(); if (destino !== f) setDestino(f); }}
+        onDragLeave={() => setDestino((x) => (x === f ? null : x))}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDestino(null);
+          const it = porId.get(e.dataTransfer.getData("text/plain"));
+          if (it && it.estado !== "done" && it.vence !== f) void acc.reprogramar(it, f);
+        }}
         data-fecha={f} data-cierre={d ? String(d.closing) : undefined} data-riesgo={d?.risk}
         className={`press flex min-h-12 cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] border p-1 text-text md:h-[104px] md:items-stretch md:justify-between md:p-2.5 md:text-left
           ${fondo} ${activo ? "bg-card shadow-[0_0_0_1px_var(--color-info)]" : d?.risk === "warning" ? "bg-warning/10" : fuera ? "bg-transparent" : "bg-surface"}`}>
@@ -190,7 +227,7 @@ export function Calendario() {
           <span aria-hidden="true" className="hidden gap-[3px] md:flex">{lista.slice(0, 4).map((i) => <Marca key={i.id} item={i} />)}</span>
         </span>
         <span aria-hidden="true" className="flex h-1.5 gap-[3px] md:hidden">{lista.slice(0, 3).map((i) => <Marca key={i.id} item={i} tam={6} />)}</span>
-        {d && <span className={`num hidden text-xs md:block ${fuera || f < hoy ? "text-muted" : f > hoy ? "italic text-soft" : ""}`}><span className="sr-only">, saldo </span>{dinero(d.closing, moneda)}</span>}
+        {d && <span className={`num hidden text-xs md:block ${fuera || f < hoy || igual ? "text-muted" : f > hoy ? "italic text-soft" : ""} ${igual && f > hoy ? "italic" : ""}`}><span className="sr-only">, saldo </span>{dinero(d.closing, moneda)}</span>}
         {d && <span className="sr-only md:hidden">, saldo {dinero(d.closing, moneda)}</span>}
         {lista.length > 0 && <span className="sr-only">, {lista.length} {lista.length === 1 ? "movimiento" : "movimientos"}</span>}
       </button>
@@ -202,6 +239,7 @@ export function Calendario() {
   let queda = dias.get(sel) ? dias.get(sel)!.opening + dias.get(sel)!.newAccounts : 0n;
 
   return (
+    <Acciones.Provider value={acciones}>
     <div className="flex min-h-dvh">
       <div className="mx-auto flex min-w-0 max-w-[1100px] flex-1 flex-col gap-4 px-4 py-5 md:px-8 md:py-8">
         <header className="rise flex flex-wrap items-center justify-between gap-3">
@@ -241,14 +279,24 @@ export function Calendario() {
               const lista = items.get(f) ?? [];
               return (
                 <button key={f} type="button" onClick={() => elegir(f)}
-                  className={`press flex cursor-pointer gap-3 rounded-card border p-3 text-left text-text md:min-h-[360px] md:flex-col ${f === sel ? "border-info bg-card" : "border-border bg-surface"}`}>
+                  onDragOver={(e) => { e.preventDefault(); if (destino !== f) setDestino(f); }}
+                  onDragLeave={() => setDestino((x) => (x === f ? null : x))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDestino(null);
+                    const it = porId.get(e.dataTransfer.getData("text/plain"));
+                    if (it && it.estado !== "done" && it.vence !== f) void acc.reprogramar(it, f);
+                  }}
+                  className={`press flex cursor-pointer gap-3 rounded-card border p-3 text-left text-text md:min-h-[360px] md:flex-col ${destino === f ? "border-income" : f === sel ? "border-info bg-card" : "border-border bg-surface"}`}>
                   <span className="flex w-12 flex-col md:w-auto md:flex-row md:items-baseline md:justify-between">
                     <span className="text-xs text-muted">{CORTOS[(new Date(`${f}T12:00:00Z`).getUTCDay() + 6) % 7]}</span>
                     <span className={`text-lg font-semibold ${f === hoy ? "text-info" : ""}`}>{partes(f).d}</span>
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                     {lista.map((i) => (
-                      <span key={i.id} className={`flex items-center gap-1.5 truncate text-xs ${i.estado === "planned" ? "italic" : ""}`}>
+                      <span key={i.id} draggable={i.estado !== "done" && porId.has(i.id)}
+                        onDragStart={(e) => { e.dataTransfer.setData("text/plain", i.id); e.dataTransfer.effectAllowed = "move"; }}
+                        className={`flex items-center gap-1.5 truncate text-xs ${i.estado === "planned" ? "italic" : ""} ${i.estado !== "done" ? "md:cursor-grab" : ""}`}>
                         <Marca item={i} />{i.nombre}
                       </span>
                     ))}
@@ -291,7 +339,12 @@ export function Calendario() {
 
       {vista !== "dia" && (
         <aside aria-label="Detalle del día" className="sticky top-0 hidden h-dvh w-[360px] shrink-0 overflow-y-auto border-l border-border bg-surface p-6 lg:block">
-          <PanelDia fecha={sel} hoy={hoy} dia={dias.get(sel)} items={items.get(sel) ?? []} moneda={moneda} />
+          {itemDetalle ? (
+            <div className="flex flex-col gap-3">
+              <button type="button" onClick={() => setDetalle(null)} className="press min-h-11 cursor-pointer self-start border-0 bg-transparent p-0 text-sm text-info">‹ Volver al {largo(sel)}</button>
+              <DetalleMovimiento key={itemDetalle.id} item={itemDetalle} hoy={hoy} onCerrar={() => setDetalle(null)} />
+            </div>
+          ) : <PanelDia fecha={sel} hoy={hoy} dia={dias.get(sel)} items={items.get(sel) ?? []} moneda={moneda} />}
         </aside>
       )}
 
@@ -301,11 +354,24 @@ export function Calendario() {
           <section role="dialog" aria-label={largo(sel)}
             className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-[20px] border-t border-border bg-surface px-4 pt-2 pb-[max(24px,env(safe-area-inset-bottom))] [animation:fincal-sheet_.3s_var(--ease-fincal)_both]">
             <span aria-hidden="true" className="mx-auto mb-3 block h-1 w-10 rounded-full bg-border-strong" />
-            <PanelDia fecha={sel} hoy={hoy} dia={dias.get(sel)} items={items.get(sel) ?? []} moneda={moneda} onCerrar={() => setHoja(false)} />
+            {itemDetalle
+              ? <DetalleMovimiento key={itemDetalle.id} item={itemDetalle} hoy={hoy} onCerrar={() => setDetalle(null)} />
+              : <PanelDia fecha={sel} hoy={hoy} dia={dias.get(sel)} items={items.get(sel) ?? []} moneda={moneda} onCerrar={() => setHoja(false)} />}
+          </section>
+        </div>
+      )}
+
+      {vista === "dia" && itemDetalle && (
+        <div>
+          <button type="button" aria-label="Cerrar" onClick={() => setDetalle(null)} className="fixed inset-0 z-40 cursor-pointer border-0 bg-black/55" />
+          <section role="dialog" aria-label={itemDetalle.nombre}
+            className="fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-[20px] border-t border-border bg-surface px-4 pt-4 pb-[max(24px,env(safe-area-inset-bottom))] [animation:fincal-sheet_.3s_var(--ease-fincal)_both] md:inset-x-auto md:top-1/2 md:left-1/2 md:w-[400px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[20px] md:border">
+            <DetalleMovimiento key={itemDetalle.id} item={itemDetalle} hoy={hoy} onCerrar={() => setDetalle(null)} />
           </section>
         </div>
       )}
     </div>
+    </Acciones.Provider>
   );
 }
 
