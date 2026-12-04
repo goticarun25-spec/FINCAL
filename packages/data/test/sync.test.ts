@@ -8,7 +8,8 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import { formatHlc } from "../src/hlc.ts";
-import { uuidv7 } from "../src/ids.ts";
+import { occurrenceId, uuidv7 } from "../src/ids.ts";
+import { generarOcurrencias } from "../src/ocurrencias.ts";
 import { Repository } from "../src/repository.ts";
 import { MemoryStore, type LocalStore } from "../src/store.ts";
 import { IndexedDbStore } from "../src/indexeddb-store.ts";
@@ -162,7 +163,9 @@ test("Descarga por páginas: un dispositivo nuevo recibe todo, sin huecos ni rep
   const report = await new Synchronizer(repo, psqlTransport(DB, user), { pageSize: 5 }).sync();
   assert.equal(repo.list("movements").length, 23);
   assert.equal(repo.list("accounts").length, 1);
-  assert.equal(report.pulled, 26, "23 movimientos, 1 cuenta, perfil y configuración");
+  const sistema = adminQuery<{ n: number }[]>(DB, "select count(*)::int as n from public.categories where user_id is null")[0]!.n;
+  assert.equal(repo.list("categories").length, sistema, "también recibe las categorías del sistema");
+  assert.equal(report.pulled, 26 + sistema, "23 movimientos, 1 cuenta, perfil, configuración y categorías del sistema");
 });
 
 test("Reloj atrasado: un cambio hecho después de ver el del otro dispositivo gana (M3)", { skip }, async () => {
@@ -254,4 +257,57 @@ test("Cuenta eliminada desde otro dispositivo: el resto borra su base local al s
   const report = await laptop.sync.sync();
   assert.equal(report.accountDeleted, true);
   assert.throws(() => laptop.repo.list("accounts"), /borrada/, "la base local de la laptop ya no existe");
+});
+
+const REGLA = (accountId: string) => ({
+  name: "Alquiler", direction: "expense", amount_minor: 150000, currency: "PEN", source: "account", account_id: accountId,
+  frequency: "monthly", interval: 1, by_month_day: 5, weekend_policy: "keep", start_date: "2026-12-05",
+  status: "active", initial_status: "pending",
+});
+
+test("R13: dos dispositivos generan las mismas ocurrencias sin duplicarlas", { skip }, async () => {
+  const user = newUser();
+  const phone = await device(user, "telefono", psqlTransport(DB, user));
+  const laptop = await device(user, "laptop", psqlTransport(DB, user));
+  const account = uuidv7();
+  const rule = uuidv7();
+  await phone.repo.upsert("accounts", account, ACCOUNT);
+  await phone.repo.upsert("recurring_rules", rule, REGLA(account));
+  await phone.sync.sync();
+  await laptop.sync.sync();
+  // Los dos generan sin haber visto lo que generó el otro.
+  assert.equal((await generarOcurrencias(phone.repo, "2026-12-04")).creados, 12);
+  assert.equal((await generarOcurrencias(laptop.repo, "2026-12-04")).creados, 12);
+  await phone.sync.sync();
+  await laptop.sync.sync();
+  await phone.sync.sync();
+  const filas = adminQuery<{ n: number; fechas: number }[]>(DB,
+    `select count(*)::int as n, count(distinct occurrence_date)::int as fechas from public.movements where recurring_rule_id = '${rule}' and deleted_at is null`);
+  assert.deepEqual(filas, [{ n: 12, fechas: 12 }]);
+  assert.equal(phone.repo.list("movements").length, 12);
+  assert.equal(laptop.repo.list("movements").length, 12);
+});
+
+test("R13: un pago marcado como realizado no se pierde si otro dispositivo regenera", { skip }, async () => {
+  const user = newUser();
+  const phone = await device(user, "telefono", psqlTransport(DB, user));
+  const account = uuidv7();
+  const rule = uuidv7();
+  await phone.repo.upsert("accounts", account, ACCOUNT);
+  await phone.repo.upsert("recurring_rules", rule, REGLA(account));
+  await generarOcurrencias(phone.repo, "2026-12-04");
+  const diciembre = await occurrenceId(rule, "2026-12-05");
+  await phone.repo.upsert("movements", diciembre, { status: "done", done_date: "2026-12-05" });
+  await phone.sync.sync();
+  // Un dispositivo nuevo recibe solo la regla (como si hubiera bajado antes que los movimientos)
+  // y la regenera: su ocurrencia "pendiente" llega después del pago.
+  const tablet = await device(user, "tablet", psqlTransport(DB, user));
+  await tablet.repo.upsert("accounts", account, ACCOUNT);
+  await tablet.repo.upsert("recurring_rules", rule, REGLA(account));
+  await generarOcurrencias(tablet.repo, "2026-12-04");
+  await tablet.sync.sync();
+  const fila = adminQuery<{ status: string; done_date: string }[]>(DB,
+    `select status, done_date::text from public.movements where id = '${diciembre}'`);
+  assert.deepEqual(fila, [{ status: "done", done_date: "2026-12-05" }]);
+  assert.equal(tablet.repo.get("movements", diciembre)?.status, "done");
 });

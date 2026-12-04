@@ -41,6 +41,11 @@ export class Repository {
     });
   }
 
+  /** La fila existe en este dispositivo, aunque esté borrada (un borrado no se vuelve a crear). */
+  has(table: string, id: string): boolean {
+    return this.store.read((s) => s.rows[rowKey(table, id)] !== undefined);
+  }
+
   list(table: string): (Fields & { id: string })[] {
     return this.store.read((s) =>
       Object.values(s.rows)

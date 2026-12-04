@@ -27,7 +27,7 @@ values ('a0000000-0000-4000-8000-0000000000d1', 'income', 'done', 350000, 'PEN',
 select tests.eq((select user_id from public.accounts where id = 'a0000000-0000-4000-8000-0000000000a1'),
   'aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'user_id se toma del token cuando no se envía');
 select tests.eq(tests.count('select * from public.accounts'), 1::bigint, 'A ve su cuenta');
-select tests.eq(tests.count('select * from public.categories'), 1::bigint, 'A ve la categoría de sistema');
+select tests.eq(tests.count('select * from public.categories where id = ''cccccccc-0000-4000-8000-000000000001'''), 1::bigint, 'A ve la categoría de sistema');
 
 -- B no ve, no cambia y no usa nada de A -------------------------------------------------------
 reset role;
@@ -37,7 +37,7 @@ select tests.eq(tests.count('select * from public.credit_cards'), 0::bigint, 'B 
 select tests.eq(tests.count('select * from public.movements'), 0::bigint, 'B no ve los movimientos de A');
 select tests.eq(tests.count('select * from public.profiles'), 1::bigint, 'B solo ve su propio perfil');
 select tests.eq(tests.count('select * from public.settings'), 1::bigint, 'B solo ve su propia configuración');
-select tests.eq(tests.count('select * from public.categories'), 1::bigint, 'B también ve la categoría de sistema');
+select tests.eq(tests.count('select * from public.categories where id = ''cccccccc-0000-4000-8000-000000000001'''), 1::bigint, 'B también ve la categoría de sistema');
 
 update public.accounts set name = 'Hackeada' where id = 'a0000000-0000-4000-8000-0000000000a1';
 delete from public.movements where id = 'a0000000-0000-4000-8000-0000000000d1';
@@ -164,3 +164,11 @@ select tests.eq(
   + (select count(*) from public.profiles where user_id = 'aaaaaaaa-0000-4000-8000-000000000001'),
   0::bigint, 'Eliminar la cuenta borra en cascada todos sus datos, también las conciliaciones');
 select tests.eq((select count(*) from public.accounts where user_id = 'bbbbbbbb-0000-4000-8000-000000000002'), 1::bigint, 'Los datos de B no se tocan');
+
+-- Fase 5: categorías del sistema --------------------------------------------------------------
+select tests.act_as('aaaaaaaa-0000-4000-8000-000000000001');
+select tests.eq(tests.count('select * from public.categories where is_system and id::text like ''0fca%'''), 18::bigint, 'Las 18 categorías del sistema se ven');
+select tests.eq(tests.count('select * from public.categories where is_system and name = ''Intereses y comisiones'''), 1::bigint, 'Existe «Intereses y comisiones» (R9)');
+update public.categories set name = 'Cambiada' where id = '0fca0000-0000-4000-8000-000000000101';
+select tests.eq((select name from public.categories where id = '0fca0000-0000-4000-8000-000000000101'), 'Alimentación', 'Una categoría del sistema no se puede renombrar');
+reset role;

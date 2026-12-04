@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { IndexedDbStore, PendingChangesError, Repository, Synchronizer, supabaseTransport, uuidv7, type SyncReport } from "@fincal/data";
+import { todayInTimeZone } from "@fincal/engine";
+import { IndexedDbStore, PendingChangesError, Repository, Synchronizer, generarOcurrencias, supabaseTransport, uuidv7, type SyncReport } from "@fincal/data";
 import { supabase } from "./supabase.ts";
 import { useSesion } from "./auth.tsx";
 import { VERSION_TERMINOS } from "./config.ts";
@@ -50,6 +51,9 @@ export function DatosProvider({ children }: { children: ReactNode }) {
   const [pendientes, setPendientes] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const sync = useRef<Synchronizer | null>(null);
+  const enCurso = useRef(false);
+  const otraVez = useRef(false);
+  const sincronizarRef = useRef<() => Promise<void>>(async () => {});
   const [version, setVersion] = useState(0);
   const [demo, setDemo] = useState(false);
 
@@ -81,6 +85,12 @@ export function DatosProvider({ children }: { children: ReactNode }) {
   const sincronizar = useCallback(async () => {
     const s = sync.current;
     if (!s || !repo) return;
+    // Una sincronización a la vez; si llega otro pedido mientras tanto, se repite al terminar.
+    if (enCurso.current) {
+      otraVez.current = true;
+      return;
+    }
+    enCurso.current = true;
     setSincronizando(true);
     try {
       const reporte: SyncReport = await s.sync();
@@ -91,13 +101,28 @@ export function DatosProvider({ children }: { children: ReactNode }) {
       setError(reporte.error ?? null);
       if (!reporte.error) setUltima(Date.now());
       if (reporte.pulled > 0 || reporte.pushed > 0) setVersion((v) => v + 1);
+      // R13: con la base al día, se guardan las ocurrencias de los fijos (próximos 12 meses) y se envían.
+      if (!reporte.error) {
+        const zona = String(repo.get("profiles", repo.store.read((st) => st.meta.userId))?.time_zone ?? "America/Lima");
+        const generado = await generarOcurrencias(repo, todayInTimeZone(zona, new Date()));
+        if (generado.reglas > 0) {
+          setVersion((v) => v + 1);
+          await s.sync();
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      enCurso.current = false;
       setPendientes(repo.pendingCount());
       setSincronizando(false);
+      if (otraVez.current) {
+        otraVez.current = false;
+        queueMicrotask(() => void sincronizarRef.current());
+      }
     }
   }, [repo]);
+  sincronizarRef.current = sincronizar;
 
   // Sincroniza al abrir, al volver la conexión, al volver a la pestaña y cada minuto.
   useEffect(() => {
