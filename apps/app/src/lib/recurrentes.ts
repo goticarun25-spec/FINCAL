@@ -99,7 +99,7 @@ function proxima(_fuente: Repository, r: Fila, movs: readonly Fila[], hoy: Civil
   const pendientes = propias.filter((m) => m.status === "pending" || m.status === "planned").map((m) => String(m.due_date)).sort();
   if (pendientes[0]) return pendientes[0];
   const usadas = new Set(propias.map((m) => String(m.occurrence_date)));
-  const siguiente = occurrences(toTemplate(r).rule, hoy, unAnoDespues(hoy)).find((o) => !usadas.has(o.occurrenceDate));
+  const siguiente = occurrences(toTemplate(r as Parameters<typeof toTemplate>[0]).rule, hoy, unAnoDespues(hoy)).find((o) => !usadas.has(o.occurrenceDate));
   return siguiente?.dueDate ?? null;
 }
 
