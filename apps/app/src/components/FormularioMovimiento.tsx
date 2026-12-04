@@ -205,11 +205,10 @@ export function FormularioMovimiento({ inicial, onCerrar }: { inicial: Inicial; 
         </label>
 
         <Segmentado etiqueta="Tipo" valor={tipo} onChange={(v) => { setTipo(v); setCategoria(null); }}
-          opciones={[{ valor: "expense", texto: "Gasto" }, { valor: "income", texto: "Ingreso" }] as const}
-          tono={(v) => (v === "expense" ? "text-expense" : "text-income")} />
+          opciones={[{ valor: "expense", texto: "Gasto" }, { valor: "income", texto: "Ingreso" }] as const} />
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="descripcion" className="text-xs text-muted">Descripción <span className="text-muted/80">(opcional)</span></label>
+          <label htmlFor="descripcion" className="text-xs text-muted">Descripción (opcional)</label>
           <input id="descripcion" value={descripcion} maxLength={120} autoComplete="off" placeholder={tipo === "expense" ? "Ej.: Almuerzo" : "Ej.: Pago de cliente"}
             onChange={(e) => setDescripcion(e.target.value)}
             className="min-h-11 rounded-control border border-border bg-card px-3 text-base text-text outline-none placeholder:text-muted/70 focus:border-income" />

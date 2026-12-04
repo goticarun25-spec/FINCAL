@@ -32,11 +32,10 @@ export const SISTEMA: readonly Categoria[] = [
   ["203", "Gratificación y bonos", "income", "bonos", "#4AC0E0", "extraordinary"],
   ["204", "Reembolsos", "income", "reembolsos", "#7BC96F", "ordinary"],
   ["205", "Otros ingresos", "income", "otros", "#8A938E", "ordinary"],
-].map(([n, nombre, tipo, icono, color, clase]) => ({
-  id: `0fca0000-0000-4000-8000-000000000${n}`,
-  nombre: nombre!, tipo: tipo as Categoria["tipo"], icono: icono!, color: color!,
-  ...(clase ? { clase: clase as Categoria["clase"] } : {}),
-}));
+].map(([n, nombre, tipo, icono, color, clase]): Categoria => {
+  const base = { id: `0fca0000-0000-4000-8000-000000000${n}`, nombre: nombre!, tipo: tipo as Categoria["tipo"], icono: icono!, color: color! };
+  return clase === "ordinary" || clase === "extraordinary" ? { ...base, clase } : base;
+});
 
 /** Categorías disponibles: las del sistema (de la base o de la copia) y las propias. */
 export function categorias(fuente: Repository | null): Categoria[] {
@@ -48,7 +47,7 @@ export function categorias(fuente: Repository | null): Categoria[] {
       tipo: r.direction === "income" ? "income" : "expense",
       icono: String(r.icon ?? "otros"),
       color: String(r.color ?? "#8A938E"),
-      ...(r.income_class === "extraordinary" || r.income_class === "ordinary" ? { clase: r.income_class } : {}),
+      ...(r.income_class === "extraordinary" || r.income_class === "ordinary" ? { clase: r.income_class as "ordinary" | "extraordinary" } : {}),
     });
   }
   return [...porId.values()];
