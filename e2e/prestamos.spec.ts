@@ -22,7 +22,7 @@ test("registrar un préstamo con su cuota, pagarla y conciliar", async ({ page, 
   const h = page.getByRole("dialog", { name: "Agregar préstamo" });
   await h.getByLabel("Nombre").fill("Préstamo auto");
   await h.getByLabel("Monto recibido").fill("5000");
-  await h.getByLabel("Cuota").fill("470");
+  await h.getByLabel("Cuota", { exact: true }).fill("470");
   await h.getByLabel("Día de pago").fill("14");
   await h.getByLabel("Cuotas que faltan").fill("12");
   await h.getByRole("button", { name: /Desglose de la cuota/ }).click();

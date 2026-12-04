@@ -67,7 +67,7 @@ export function usePrestamos() {
       }
       const cuotas: Cuota[] = [...grupos.entries()].map(([grupo, x]) => ({
         grupo, fecha: x.fecha, capital: x.capital, interes: x.interes, comision: x.comision, sinDesglose: x.sinDesglose,
-        total: x.capital + x.interes + x.comision, estado: x.estado === "done" ? "done" : x.estado === "planned" ? "planned" : "pending", filas: x.filas,
+        total: x.capital + x.interes + x.comision, estado: (x.estado === "done" ? "done" : x.estado === "planned" ? "planned" : "pending") as Cuota["estado"], filas: x.filas,
       })).sort((a, b) => a.fecha.localeCompare(b.fecha));
       const regla = reglas.find((r) => r.liability_id === l.id && r.status === "active") ?? reglas.find((r) => r.liability_id === l.id) ?? null;
       let restantes: number | null = null;
