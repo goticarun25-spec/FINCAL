@@ -1,0 +1,11 @@
+{
+  // Publicación de la app web en Cloudflare (Workers con archivos estáticos).
+  // Cloudflare compila con «npm run build:app» y publica la carpeta de abajo.
+  "name": "fincal",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./apps/app/dist",
+    // Cualquier dirección de la app (/calendario, /ajustes…) abre index.html y la resuelve React Router.
+    "not_found_handling": "single-page-application"
+  }
+}

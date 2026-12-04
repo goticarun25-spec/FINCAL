@@ -2,13 +2,16 @@
  * Sincronización de punta a punta contra PostgreSQL con las migraciones reales: sin conexión,
  * respuestas perdidas, dos dispositivos, rechazos, páginas y relojes desfasados.
  * Se omite si no hay PostgreSQL (variables PGHOST, PGPORT, PGUSER).
+ * Con FINCAL_STORE=indexeddb, las mismas pruebas corren con la base IndexedDB de la app web
+ * (cada dispositivo con su propio IndexedDB simulado).
  */
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import { formatHlc } from "../src/hlc.ts";
 import { uuidv7 } from "../src/ids.ts";
 import { Repository } from "../src/repository.ts";
-import { MemoryStore } from "../src/store.ts";
+import { MemoryStore, type LocalStore } from "../src/store.ts";
+import { IndexedDbStore } from "../src/indexeddb-store.ts";
 import { Synchronizer, type SyncTransport } from "../src/sync.ts";
 import { adminExec, adminQuery, createUser, faulty, pgAvailable, psqlTransport, setupDatabase, type Fault } from "./pg.ts";
 
@@ -28,8 +31,14 @@ function newUser(): string {
   return id;
 }
 
-function device(userId: string, name: string, transport: SyncTransport, now: () => number = Date.now) {
-  const repo = new Repository(new MemoryStore(userId, name), now);
+async function newStore(userId: string, name: string): Promise<LocalStore> {
+  if (process.env.FINCAL_STORE !== "indexeddb") return new MemoryStore(userId, name);
+  const { IDBFactory } = await import("fake-indexeddb");
+  return IndexedDbStore.open(new IDBFactory(), userId, name);
+}
+
+async function device(userId: string, name: string, transport: SyncTransport, now: () => number = Date.now) {
+  const repo = new Repository(await newStore(userId, name), now);
   return { repo, sync: new Synchronizer(repo, transport, { now }) };
 }
 
@@ -42,7 +51,7 @@ const expense = (accountId: string, amount: number, extra: Record<string, string
 test("Sin conexión: los cambios se guardan y se envían al volver la red", { skip }, async () => {
   const user = newUser();
   let fault: Fault = "offline";
-  const phone = device(user, "telefono", faulty(psqlTransport(DB, user), () => fault));
+  const phone = await device(user, "telefono", faulty(psqlTransport(DB, user), () => fault));
   const account = uuidv7();
   await phone.repo.upsert("accounts", account, ACCOUNT);
   await phone.repo.upsert("movements", uuidv7(), expense(account, 120000, { description: "Alquiler" }));
@@ -64,7 +73,7 @@ test("Sin conexión: los cambios se guardan y se envían al volver la red", { sk
 test("Respuesta perdida: el reenvío no duplica nada", { skip }, async () => {
   const user = newUser();
   const faults: Fault[] = ["lose-push-response"];
-  const phone = device(user, "telefono", faulty(psqlTransport(DB, user), () => faults.shift() ?? "none"));
+  const phone = await device(user, "telefono", faulty(psqlTransport(DB, user), () => faults.shift() ?? "none"));
   const account = uuidv7();
   await phone.repo.upsert("accounts", account, ACCOUNT);
   for (let i = 0; i < 5; i += 1) await phone.repo.upsert("movements", uuidv7(), expense(account, 1000 + i));
@@ -80,8 +89,8 @@ test("Respuesta perdida: el reenvío no duplica nada", { skip }, async () => {
 
 test("Dos dispositivos editan sin conexión: se fusionan y ambos terminan iguales al servidor", { skip }, async () => {
   const user = newUser();
-  const phone = device(user, "telefono", psqlTransport(DB, user));
-  const laptop = device(user, "laptop", psqlTransport(DB, user));
+  const phone = await device(user, "telefono", psqlTransport(DB, user));
+  const laptop = await device(user, "laptop", psqlTransport(DB, user));
   const account = uuidv7();
   const rent = uuidv7();
   await phone.repo.upsert("accounts", account, ACCOUNT);
@@ -104,8 +113,8 @@ test("Dos dispositivos editan sin conexión: se fusionan y ambos terminan iguale
 
 test("Pago en un dispositivo y reprogramación en otro: se conserva el pago (regla 2)", { skip }, async () => {
   const user = newUser();
-  const phone = device(user, "telefono", psqlTransport(DB, user));
-  const laptop = device(user, "laptop", psqlTransport(DB, user));
+  const phone = await device(user, "telefono", psqlTransport(DB, user));
+  const laptop = await device(user, "laptop", psqlTransport(DB, user));
   const account = uuidv7();
   const rent = uuidv7();
   await phone.repo.upsert("accounts", account, ACCOUNT);
@@ -127,7 +136,7 @@ test("Pago en un dispositivo y reprogramación en otro: se conserva el pago (reg
 
 test("Un cambio rechazado se aparta para el usuario y no bloquea a los demás", { skip }, async () => {
   const user = newUser();
-  const phone = device(user, "telefono", psqlTransport(DB, user));
+  const phone = await device(user, "telefono", psqlTransport(DB, user));
   const account = uuidv7();
   await phone.repo.upsert("accounts", account, ACCOUNT);
   await phone.repo.upsert("movements", uuidv7(), expense(account, 500, { currency: "USD" }));
@@ -144,12 +153,12 @@ test("Un cambio rechazado se aparta para el usuario y no bloquea a los demás", 
 
 test("Descarga por páginas: un dispositivo nuevo recibe todo, sin huecos ni repetidos", { skip }, async () => {
   const user = newUser();
-  const phone = device(user, "telefono", psqlTransport(DB, user));
+  const phone = await device(user, "telefono", psqlTransport(DB, user));
   const account = uuidv7();
   await phone.repo.upsert("accounts", account, ACCOUNT);
   for (let i = 0; i < 23; i += 1) await phone.repo.upsert("movements", uuidv7(), expense(account, 100 + i));
   await phone.sync.sync();
-  const repo = new Repository(new MemoryStore(user, "tablet"));
+  const repo = new Repository(await newStore(user, "tablet"));
   const report = await new Synchronizer(repo, psqlTransport(DB, user), { pageSize: 5 }).sync();
   assert.equal(repo.list("movements").length, 23);
   assert.equal(repo.list("accounts").length, 1);
@@ -158,8 +167,8 @@ test("Descarga por páginas: un dispositivo nuevo recibe todo, sin huecos ni rep
 
 test("Reloj atrasado: un cambio hecho después de ver el del otro dispositivo gana (M3)", { skip }, async () => {
   const user = newUser();
-  const phone = device(user, "telefono", psqlTransport(DB, user));
-  const old = device(user, "tablet-vieja", psqlTransport(DB, user), () => Date.parse("2020-01-01T00:00:00Z"));
+  const phone = await device(user, "telefono", psqlTransport(DB, user));
+  const old = await device(user, "tablet-vieja", psqlTransport(DB, user), () => Date.parse("2020-01-01T00:00:00Z"));
   const account = uuidv7();
   await phone.repo.upsert("accounts", account, ACCOUNT);
   await phone.repo.upsert("accounts", account, { name: "Nombre del teléfono" });
@@ -182,7 +191,8 @@ test("Convergencia: 3 dispositivos, 40 rondas al azar con fallas de red; todos t
   const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)] as T;
   const user = newUser();
   const faultFor = (): Fault => pick(["none", "none", "none", "offline", "lose-push-response", "lose-pull-response"] as const);
-  const devices = ["telefono", "laptop", "tablet"].map((name) => device(user, name, faulty(psqlTransport(DB, user), faultFor)));
+  const pending = ["telefono", "laptop", "tablet"].map((name) => device(user, name, faulty(psqlTransport(DB, user), faultFor)));
+  const devices = await Promise.all(pending);
   const account = uuidv7();
   await devices[0]!.repo.upsert("accounts", account, ACCOUNT);
   await devices[0]!.sync.sync();
@@ -233,8 +243,8 @@ test("Convergencia: 3 dispositivos, 40 rondas al azar con fallas de red; todos t
 
 test("Cuenta eliminada desde otro dispositivo: el resto borra su base local al sincronizar", { skip }, async () => {
   const user = newUser();
-  const phone = device(user, "telefono", psqlTransport(DB, user));
-  const laptop = device(user, "laptop", psqlTransport(DB, user));
+  const phone = await device(user, "telefono", psqlTransport(DB, user));
+  const laptop = await device(user, "laptop", psqlTransport(DB, user));
   await phone.repo.upsert("accounts", uuidv7(), ACCOUNT);
   await phone.sync.sync();
   await laptop.sync.sync();

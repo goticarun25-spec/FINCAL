@@ -8,18 +8,26 @@
     "node": ">=22.18"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
     "test": "node --test \"packages/*/test/**/*.test.ts\"",
-    "typecheck": "tsc -p packages/engine/tsconfig.json && tsc -p packages/data/tsconfig.json",
+    "typecheck": "tsc -p packages/engine/tsconfig.json && tsc -p packages/data/tsconfig.json && tsc -p apps/app/tsconfig.json",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"packages/engine/src/**\" --test-coverage-lines=95 \"packages/*/test/**/*.test.ts\"",
     "acceptance": "node scripts/acceptance-report.ts",
     "test:db": "supabase/tests/run.sh",
-    "test:data": "node --test \"packages/data/test/**/*.test.ts\""
+    "test:data": "node --test \"packages/data/test/**/*.test.ts\"",
+    "build:app": "npm run build -w @fincal/app",
+    "dev:app": "npm run dev -w @fincal/app",
+    "test:data:idb": "FINCAL_STORE=indexeddb node --test packages/data/test/sync.test.ts",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@types/node": "^22.18.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "fake-indexeddb": "^6.0.0",
+    "@playwright/test": "^1.57.0",
+    "@axe-core/playwright": "^4.10.0"
   }
 }

@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+/*
+ * Sistema de diseño de FINCAL (especificación v2.6, sección 4, con E9).
+ * Los colores se definen una sola vez aquí. Ningún componente usa valores sueltos.
+ * Tema oscuro por defecto; el claro se aplica con el ajuste del dispositivo
+ * o con la elección manual (data-theme en <html>).
+ */
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-bg: #0b0f0e;
+  --color-surface: #121816;
+  --color-card: #18211d;
+  --color-hover: #1c2621;
+  --color-border: #2e3d36;
+  --color-border-strong: #34453c;
+  --color-text: #f1f5f2;
+  --color-soft: #c9d1cc;
+  --color-muted: #9aa69f;
+  --color-primary: #16a36a;
+  --color-primary-hover: #1bb477;
+  --color-on-primary: #0b0f0e;
+  --color-income: #36d996;
+  --color-expense: #e05b64;
+  --color-warning: #e8b44c;
+  --color-info: #579be8;
+  --color-reserve: #4a5650;
+  --color-hero: #18211d;
+
+  --radius-control: 8px;
+  --radius-card: 12px;
+
+  --ease-fincal: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  html {
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    margin: 0;
+    line-height: 1.5;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-info);
+    outline-offset: 2px;
+  }
+}
+
+/* Tema claro: elegido a mano, o automático cuando el dispositivo está en claro. */
+:root[data-theme="claro"] {
+  --color-bg: #e8edea;
+  --color-surface: #f1f4f2;
+  --color-card: #f8faf9;
+  --color-hover: #edf1ef;
+  --color-border: #d6ded9;
+  --color-border-strong: #c3cec8;
+  --color-text: #15201b;
+  --color-soft: #3a4641;
+  --color-muted: #52605a;
+  --color-income: #0a7246;
+  --color-expense: #b8333e;
+  --color-warning: #8c5800;
+  --color-info: #215cad;
+  --color-reserve: #a9b5af;
+  --color-hero: #0f2a20;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="oscuro"]) {
+    --color-bg: #e8edea;
+    --color-surface: #f1f4f2;
+    --color-card: #f8faf9;
+    --color-hover: #edf1ef;
+    --color-border: #d6ded9;
+    --color-border-strong: #c3cec8;
+    --color-text: #15201b;
+    --color-soft: #3a4641;
+    --color-muted: #52605a;
+    --color-income: #0a7246;
+    --color-expense: #b8333e;
+    --color-warning: #8c5800;
+    --color-info: #215cad;
+    --color-reserve: #a9b5af;
+    --color-hero: #0f2a20;
+  }
+}
+
+@utility num {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes fincal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes fincal-sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+@utility rise {
+  animation: fincal-rise 0.36s var(--ease-fincal) both;
+}
+@utility press {
+  transition:
+    background-color 0.15s var(--ease-fincal),
+    border-color 0.15s var(--ease-fincal),
+    color 0.15s var(--ease-fincal),
+    transform 0.12s var(--ease-fincal);
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
