@@ -1,0 +1,64 @@
+import { expect, test, type Page } from "@playwright/test";
+import { abrirDemo, irA, patron } from "./apoyo.ts";
+
+/**
+ * Tarjetas (R7, R8, D8) con la demostración: activar el módulo, agregar la «Tarjeta principal»
+ * de las maquetas (deuda S/ 1,000, límite S/ 5,000, cierre 25, pago 5) y la «Tarjeta compras»
+ * (S/ 450, sin fechas: se reserva completa). Apagar el módulo no borra nada.
+ */
+async function ajustes(page: Page, isMobile: boolean) {
+  if (isMobile) await page.getByRole("link", { name: /ajustes, cuentas y tarjetas/i }).first().click();
+  else await page.getByRole("navigation", { name: "Secciones" }).getByRole("link", { name: "Ajustes" }).filter({ visible: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Ajustes" })).toBeVisible();
+}
+async function abrirTarjetas(page: Page, isMobile: boolean) {
+  if (isMobile) { await ajustes(page, true); await page.getByRole("link", { name: "Tarjetas", exact: true }).filter({ visible: true }).first().click(); }
+  else await irA(page, "Tarjetas");
+  await expect(page.getByRole("heading", { level: 1, name: "Tarjetas de crédito" })).toBeVisible();
+}
+
+test("activar, agregar dos tarjetas y ver sus cifras", async ({ page, isMobile }) => {
+  await abrirDemo(page);
+  await ajustes(page, isMobile);
+  const modulo = page.getByRole("switch", { name: /Tarjetas de crédito/ });
+  await expect(modulo).toHaveAttribute("aria-checked", "false");
+  await modulo.click();
+  await expect(modulo).toHaveAttribute("aria-checked", "true");
+  await abrirTarjetas(page, isMobile);
+
+  await page.getByRole("button", { name: "+ Agregar" }).click();
+  let h = page.getByRole("dialog", { name: "Agregar tarjeta" });
+  await h.getByLabel("Nombre").fill("4111 1111 1111 1111");
+  await h.getByLabel("Deuda actual").fill("1000");
+  await h.getByRole("button", { name: "Agregar tarjeta" }).click();
+  await expect(h.getByText("No escribas el número de la tarjeta")).toBeVisible();
+  await h.getByLabel("Nombre").fill("Tarjeta principal");
+  await h.getByRole("button", { name: /Más datos/ }).click();
+  await h.getByLabel("Límite de crédito").fill("5000");
+  await h.getByLabel("Día de cierre").fill("25");
+  await h.getByLabel("Día de pago").fill("5");
+  await h.getByRole("button", { name: "Agregar tarjeta" }).click();
+
+  await page.getByRole("button", { name: "+ Agregar" }).click();
+  h = page.getByRole("dialog", { name: "Agregar tarjeta" });
+  await h.getByLabel("Nombre").fill("Tarjeta compras");
+  await h.getByLabel("Deuda actual").fill("450");
+  await h.getByRole("button", { name: "Agregar tarjeta" }).click();
+
+  const resumen = page.getByRole("region", { name: /Resumen de tarjetas/ });
+  await expect(resumen).toContainText(patron("Deuda totalS/ 1,450.00"));
+  await expect(resumen).toContainText(patron("Crédito disponibleS/ 4,000"));
+  await expect(resumen).toContainText(patron("Deuda sin fechaS/ 450"));
+  await expect(page.getByRole("button", { name: /Tarjeta principal/ }).first()).toContainText("20 % usado");
+
+  // La deuda sin fecha se reserva completa: el disponible baja S/ 450 (P8); la otra vence después.
+  await irA(page, "Inicio");
+  await expect(page.getByText(patron("S/ 400.00", "^", "$")).first()).toBeVisible();
+
+  // Apagar el módulo: desaparece del menú, pero la reserva sigue (D8).
+  await ajustes(page, isMobile);
+  await page.getByRole("switch", { name: /Tarjetas de crédito/ }).click();
+  if (!isMobile) await expect(page.getByRole("navigation", { name: "Secciones" }).getByRole("link", { name: "Tarjetas" })).toHaveCount(0);
+  await irA(page, "Inicio");
+  await expect(page.getByText(patron("S/ 400.00", "^", "$")).first()).toBeVisible();
+});

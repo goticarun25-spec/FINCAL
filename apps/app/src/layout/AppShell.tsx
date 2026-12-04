@@ -3,6 +3,7 @@ import { Icon } from "../components/Icon.tsx";
 import { PRINCIPALES, SECUNDARIAS, type Seccion } from "./nav.ts";
 import { useNuevoMovimiento } from "../lib/formulario.tsx";
 import { useDatos } from "../lib/datos.tsx";
+import { useCalculo } from "../lib/calculo.ts";
 
 function Logo({ compacto = false }: { compacto?: boolean }) {
   return (
@@ -30,6 +31,8 @@ function ItemLateral({ s }: { s: Seccion }) {
 }
 
 function BarraLateral() {
+  // Tarjetas aparece solo si el módulo está activo (sección 3).
+  const tarjetas = useCalculo()?.input.cardsEnabled ?? false;
   return (
     <nav aria-label="Secciones"
       className="sticky top-0 hidden h-dvh shrink-0 flex-col gap-0.5 border-r border-border bg-surface px-3 py-6 md:flex md:w-[72px] lg:w-60">
@@ -37,7 +40,7 @@ function BarraLateral() {
       <div className="lg:hidden"><Logo compacto /></div>
       {PRINCIPALES.map((s) => <ItemLateral key={s.ruta} s={s} />)}
       <div className="mx-3 my-3 h-px bg-border" />
-      {SECUNDARIAS.map((s) => <ItemLateral key={s.ruta} s={s} />)}
+      {SECUNDARIAS.filter((s) => s.ruta !== "/tarjetas" || tarjetas).map((s) => <ItemLateral key={s.ruta} s={s} />)}
       <div className="flex-1" />
       <ItemLateral s={{ ruta: "/ajustes", nombre: "Ajustes", icono: "ajustes" }} />
     </nav>

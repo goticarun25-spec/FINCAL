@@ -22,14 +22,6 @@ export function Analisis() {
     </Pagina>
   );
 }
-export function Tarjetas() {
-  return (
-    <Pagina>
-      <Cabecera titulo="Tarjetas de crédito" />
-      <EnConstruccion fase="fase 6" queMostrara="Deuda, próximos pagos y crédito disponible de tus tarjetas. FINCAL nunca te pedirá el número de tu tarjeta." />
-    </Pagina>
-  );
-}
 export function NoEncontrada() {
   return (
     <Pagina>

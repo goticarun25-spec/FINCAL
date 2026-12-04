@@ -1,0 +1,68 @@
+import { useMemo } from "react";
+import { canArchiveCard, cardMode, cardSchedule, dayOnOrAfter, type CivilDate, type CurrencyCode } from "@fincal/engine";
+import { engineInput } from "@fincal/data";
+import { hoyDe, useFuente } from "./calculo.ts";
+
+export interface TarjetaVista {
+  readonly id: string;
+  readonly fila: Record<string, unknown> & { id: string };
+  readonly nombre: string;
+  readonly moneda: CurrencyCode;
+  readonly deuda: bigint;
+  readonly aFavor: bigint;
+  readonly limite: bigint | null;
+  readonly disponible: bigint | null;
+  /** Uso del límite en porcentaje entero (0–100+), solo con límite. */
+  readonly uso: number | null;
+  readonly proximoPago: { fecha: CivilDate; monto: bigint } | null;
+  readonly sinFecha: bigint;
+  readonly cierre: CivilDate | null;
+  readonly modo: ReturnType<typeof cardMode>;
+  readonly archivada: boolean;
+  readonly puedeArchivar: boolean;
+  readonly tieneMovimientos: boolean;
+}
+
+/** Tarjetas de crédito con las cifras del motor (R7, R8, R9). */
+export function useTarjetas() {
+  const { fuente, userId, version, demo } = useFuente();
+  return useMemo(() => {
+    if (!fuente || !userId) return null;
+    const input = engineInput(fuente, userId);
+    const hoy = hoyDe(input, demo);
+    const movs = fuente.list("movements");
+    const tarjetas: TarjetaVista[] = input.data.cards.map((c) => {
+      const s = cardSchedule(c, input.data, hoy, 400);
+      const proximo = s.projectedPayments.find((p) => p.dueDate >= hoy) ?? s.projectedPayments[0] ?? null;
+      const fila = fuente.get("credit_cards", c.id)!;
+      return {
+        id: c.id, fila: { ...fila, id: c.id }, nombre: c.name, moneda: c.currency,
+        deuda: s.summary.debt, aFavor: s.summary.creditInFavor,
+        limite: c.creditLimit ?? null, disponible: s.summary.creditAvailable ?? null,
+        uso: s.summary.utilizationBp === undefined ? null : Number(s.summary.utilizationBp) / 100,
+        proximoPago: proximo ? { fecha: proximo.dueDate, monto: proximo.amount } : null,
+        sinFecha: s.undatedDebt,
+        cierre: c.closingDay ? dayOnOrAfter(c.closingDay, hoy) : null,
+        modo: s.mode, archivada: c.status === "archived",
+        puedeArchivar: canArchiveCard(c, input.data, hoy),
+        tieneMovimientos: movs.some((m) => m.card_id === c.id),
+      };
+    });
+    const activas = tarjetas.filter((t) => !t.archivada);
+    const monedas = [...new Set(activas.map((t) => t.moneda))];
+    const porMoneda = monedas.map((m) => {
+      const de = activas.filter((t) => t.moneda === m);
+      const pagos = de.flatMap((t) => (t.proximoPago ? [{ ...t.proximoPago, tarjeta: t.nombre }] : [])).sort((a, b) => a.fecha.localeCompare(b.fecha));
+      const conLimite = de.filter((t) => t.disponible !== null);
+      return {
+        moneda: m,
+        deuda: de.reduce((s, t) => s + t.deuda, 0n),
+        proximo: pagos[0] ?? null,
+        disponible: conLimite.length ? conLimite.reduce((s, t) => s + (t.disponible ?? 0n), 0n) : null,
+        limite: conLimite.reduce((s, t) => s + (t.limite ?? 0n), 0n),
+        sinFecha: de.reduce((s, t) => s + t.sinFecha, 0n),
+      };
+    });
+    return { hoy, tarjetas: activas, archivadas: tarjetas.filter((t) => t.archivada), porMoneda, activo: input.cardsEnabled, base: input.options.baseCurrency as CurrencyCode };
+  }, [fuente, userId, version, demo]);
+}
