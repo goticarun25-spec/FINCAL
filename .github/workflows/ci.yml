@@ -68,6 +68,52 @@ jobs:
             test-results/
           retention-days: 7
 
+  # E40 · Paso 10.2: la app completa contra un Supabase real en esta máquina (nunca la nube).
+  integral:
+    name: integral (Supabase local)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+      - name: Instalar Chromium para Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Levantar Supabase local con las migraciones
+        run: |
+          supabase start
+          supabase status -o env > "$RUNNER_TEMP/local.env"
+          URL=$(grep '^API_URL=' "$RUNNER_TEMP/local.env" | cut -d= -f2- | tr -d '"')
+          ANON=$(grep -E '^(ANON_KEY|PUBLISHABLE_KEY)=' "$RUNNER_TEMP/local.env" | head -1 | cut -d= -f2- | tr -d '"')
+          SERVICE=$(grep -E '^(SERVICE_ROLE_KEY|SECRET_KEY)=' "$RUNNER_TEMP/local.env" | head -1 | cut -d= -f2- | tr -d '"')
+          echo "SUPABASE_URL_LOCAL=$URL" >> "$GITHUB_ENV"
+          echo "SUPABASE_ANON_LOCAL=$ANON" >> "$GITHUB_ENV"
+          echo "SUPABASE_SERVICE_LOCAL=$SERVICE" >> "$GITHUB_ENV"
+      - name: Compilar la app contra el Supabase local
+        run: npx vite build apps/app --outDir dist-integral
+        env:
+          VITE_SUPABASE_URL: ${{ env.SUPABASE_URL_LOCAL }}
+          VITE_SUPABASE_KEY: ${{ env.SUPABASE_ANON_LOCAL }}
+          # Llave de prueba pública de Cloudflare Turnstile: siempre aprueba.
+          VITE_TURNSTILE_SITEKEY: 1x00000000000000000000AA
+      - name: Registro, dos dispositivos, sin conexión y eliminar la cuenta
+        run: npx playwright test -c playwright.integral.config.ts
+      - name: Guardar el informe si algo falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informe-integral
+          path: |
+            playwright-report-integral/
+            test-results/
+          retention-days: 7
+
   base-de-datos:
     runs-on: ubuntu-latest
     services:

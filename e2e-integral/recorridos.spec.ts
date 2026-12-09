@@ -1,0 +1,83 @@
+import { expect, test } from "@playwright/test";
+import { admin, bienvenida, confirmar, correoNuevo, entrar, gasto, movimientosEnServidor, registrar } from "./apoyo.ts";
+
+test("registro, confirmación del correo, bienvenida e Inicio con datos guardados en el servidor", async ({ page }) => {
+  const correo = correoNuevo("registro");
+  await registrar(page, correo);
+  const uid = await confirmar(correo);
+  await entrar(page, correo);
+  await bienvenida(page);
+  await expect(page.getByText(/1,000/).first()).toBeVisible();
+  // La cuenta llegó al servidor (sincronización real) y los términos quedaron aceptados.
+  await expect.poll(async () => (await admin.from("accounts").select("name").eq("user_id", uid)).data?.map((a) => a.name), { timeout: 30_000 }).toEqual(["Cuenta sueldo"]);
+  const { data: perfil } = await admin.from("profiles").select("terms_version, onboarding_done").eq("user_id", uid).single();
+  expect(perfil?.onboarding_done).toBe(true);
+  expect(perfil?.terms_version).toBeTruthy();
+});
+
+test("dos dispositivos: un gasto hecho sin conexión llega al otro una sola vez", async ({ browser }) => {
+  const correo = correoNuevo("dos");
+  const a = await browser.newContext();
+  const b = await browser.newContext();
+  const pa = await a.newPage();
+  const pb = await b.newPage();
+  await registrar(pa, correo);
+  const uid = await confirmar(correo);
+  await entrar(pa, correo);
+  await bienvenida(pa);
+
+  // El segundo dispositivo entra y recibe lo del primero.
+  await entrar(pb, correo);
+  await expect(pb.getByRole("heading", { level: 1, name: /Hola/ })).toBeVisible({ timeout: 30_000 });
+  await expect(pb.getByText(/1,000/).first()).toBeVisible({ timeout: 30_000 });
+
+  // Sin conexión, el primero registra un gasto: queda guardado en el dispositivo.
+  await a.setOffline(true);
+  await gasto(pa, "35", "Mercado sin red");
+  await expect(pa.getByRole("status").filter({ hasText: "Sin conexión." })).toBeVisible();
+  expect(await movimientosEnServidor(uid)).toEqual([]);
+
+  // Vuelve la red: se sube una sola vez y el otro dispositivo lo ve.
+  await a.setOffline(false);
+  await expect.poll(async () => (await movimientosEnServidor(uid)).length, { timeout: 60_000 }).toBe(1);
+  expect((await movimientosEnServidor(uid))[0]!.amount_minor).toBe(3500);
+  await pb.reload();
+  await expect(pb.getByText(/965/).first()).toBeVisible({ timeout: 30_000 });
+  // Recargar y volver a sincronizar no crea duplicados.
+  await pa.reload();
+  await pa.waitForTimeout(3000);
+  expect((await movimientosEnServidor(uid)).length).toBe(1);
+  await a.close();
+  await b.close();
+});
+
+test("eliminar la cuenta borra la persona y sus datos del servidor, y no toca a otra", async ({ page, browser }) => {
+  const otro = correoNuevo("otro");
+  const ctxOtro = await browser.newContext();
+  const pOtro = await ctxOtro.newPage();
+  await registrar(pOtro, otro);
+  const uidOtro = await confirmar(otro);
+  await entrar(pOtro, otro);
+  await bienvenida(pOtro);
+  await ctxOtro.close();
+
+  const correo = correoNuevo("eliminar");
+  await registrar(page, correo);
+  const uid = await confirmar(correo);
+  await entrar(page, correo);
+  await bienvenida(page);
+  await expect.poll(async () => (await admin.from("accounts").select("id").eq("user_id", uid)).data?.length, { timeout: 30_000 }).toBe(1);
+
+  await page.goto("/ajustes");
+  await page.getByRole("region", { name: "Privacidad" }).getByRole("button", { name: "Eliminar mi cuenta" }).click();
+  const hoja = page.getByRole("dialog", { name: "Eliminar mi cuenta" });
+  await hoja.getByLabel("Escribe ELIMINAR para confirmar").fill("ELIMINAR");
+  await hoja.getByLabel("Tu contraseña").fill("Fincal-Prueba-2026-k7Q");
+  await expect(hoja.getByRole("button", { name: "Eliminar mi cuenta para siempre" })).toBeEnabled({ timeout: 30_000 });
+  await hoja.getByRole("button", { name: "Eliminar mi cuenta para siempre" }).click();
+  await expect(page).toHaveURL(/\/login\?cuenta=eliminada/, { timeout: 30_000 });
+
+  expect((await admin.auth.admin.getUserById(uid)).data.user).toBeNull();
+  expect((await admin.from("accounts").select("id").eq("user_id", uid)).data).toEqual([]);
+  expect((await admin.from("accounts").select("id").eq("user_id", uidOtro)).data?.length).toBe(1);
+});
