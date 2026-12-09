@@ -10,6 +10,10 @@ on:
   schedule:
     - cron: "17 8 * * 0"
   workflow_dispatch:
+  # También al cambiar este flujo, para probarlo desde la rama antes de fusionar.
+  push:
+    paths:
+      - ".github/workflows/copia-semanal.yml"
 
 concurrency:
   group: copia-semanal
