@@ -64,6 +64,10 @@ jobs:
         run: |
           supabase functions deploy export-data --project-ref "$SUPABASE_PROJECT_ID" --yes
           supabase functions deploy delete-account --project-ref "$SUPABASE_PROJECT_ID" --yes
+          supabase functions deploy push-config --project-ref "$SUPABASE_PROJECT_ID" --yes --no-verify-jwt
+          supabase functions deploy push-test --project-ref "$SUPABASE_PROJECT_ID" --yes
+          supabase functions deploy push-daily --project-ref "$SUPABASE_PROJECT_ID" --yes --no-verify-jwt
+          supabase functions deploy sesion-nativa --project-ref "$SUPABASE_PROJECT_ID" --yes --no-verify-jwt
       - name: Migraciones aplicadas en la nube
         if: steps.check.outputs.configured == 'true'
         run: supabase migration list --db-url "$DB_URL"

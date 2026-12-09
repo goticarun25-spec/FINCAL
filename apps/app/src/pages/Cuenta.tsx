@@ -7,8 +7,10 @@ import { Icon } from "../components/Icon.tsx";
 import { useSesion } from "../lib/auth.tsx";
 import { VERSION_TERMINOS } from "../lib/config.ts";
 import { mensajeError, supabase, volverA } from "../lib/supabase.ts";
+import { esNativa } from "../lib/nativo.ts";
+import { abrirInicioEnNavegador, useEstadoSesionNativa } from "../lib/sesionNativa.ts";
 
-function useCaptcha() {
+export function useCaptcha() {
   const [token, setToken] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
   const onToken = useCallback((t: string | null) => setToken(t), []);
@@ -51,8 +53,34 @@ function useSiYaEntro(): boolean {
   return Boolean(session) && !faltaSegundoFactor && !recuperando;
 }
 
+/**
+ * E37: en la app de Android o iOS, entrar o crear la cuenta se hace en la página de FINCAL abierta
+ * en el navegador del teléfono (ahí funcionan la verificación de seguridad y Google) y se vuelve sola.
+ */
+function EntrarNativa() {
+  const { esperando, error } = useEstadoSesionNativa();
+  return (
+    <PantallaCuenta>
+      <LogoCuenta />
+      <div>
+        <h1 className="m-0 text-2xl font-semibold">Bienvenido a FINCAL</h1>
+        <p className="m-0 mt-1 text-sm text-muted">Inicia sesión o crea tu cuenta en el navegador de tu teléfono. Al terminar vuelves aquí solo.</p>
+      </div>
+      {error && <Aviso>{error}</Aviso>}
+      <Boton type="button" onClick={() => void abrirInicioEnNavegador()}>{esperando ? "Abriendo el navegador…" : "Continuar en el navegador"}</Boton>
+      <p className="m-0 text-xs text-muted">Así tus datos de acceso solo se escriben en la página segura de FINCAL, con su verificación de seguridad.</p>
+    </PantallaCuenta>
+  );
+}
+
 export function Entrar() {
+  if (esNativa()) return <EntrarNativa />;
+  return <EntrarWeb />;
+}
+
+function EntrarWeb() {
   const navegar = useNavigate();
+  const [params] = useSearchParams();
   const { refrescarNivel } = useSesion();
   const captcha = useCaptcha();
   const [correo, setCorreo] = useState("");
@@ -82,6 +110,7 @@ export function Entrar() {
         <h1 className="m-0 text-2xl font-semibold">Iniciar sesión</h1>
         <p className="m-0 mt-1 text-sm text-muted">¿Aún no tienes cuenta? <Link to="/registro" className="text-info underline underline-offset-2">Crear cuenta</Link></p>
       </div>
+      {params.get("cuenta") === "eliminada" && <Aviso tipo="info">Tu cuenta y todos tus datos fueron eliminados. Gracias por haber usado FINCAL.</Aviso>}
       <BotonGoogle texto="Continuar con Google" />
       <Separador texto="o con tu correo" />
       <form onSubmit={enviar} className="flex flex-col gap-3.5">
@@ -113,6 +142,11 @@ function Requisito({ ok, texto }: { ok: boolean; texto: string }) {
 }
 
 export function Registro() {
+  if (esNativa()) return <EntrarNativa />;
+  return <RegistroWeb />;
+}
+
+function RegistroWeb() {
   const navegar = useNavigate();
   const captcha = useCaptcha();
   const [correo, setCorreo] = useState("");

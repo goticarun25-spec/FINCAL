@@ -1,3 +1,4 @@
+import { TarjetaInstalar } from "../components/Instalar.tsx";
 import { useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 import { Desglose } from "../components/Desglose.tsx";
@@ -108,6 +109,7 @@ export function Inicio() {
           {todasAlertas.visibles.length > 0 && <span aria-hidden="true" className="num absolute -top-0.5 -right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-info px-1 text-[11px] font-semibold text-bg">{todasAlertas.visibles.length}</span>}
         </Link>
       </Cabecera>
+      <TarjetaInstalar />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       {!a ? <Vacio /> : (
         <section aria-labelledby="disp"

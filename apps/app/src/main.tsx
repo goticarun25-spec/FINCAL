@@ -1,3 +1,7 @@
+import { AppNativa } from "./pages/AppNativa.tsx";
+import { escucharVuelta } from "./lib/sesionNativa.ts";
+import { esNativa } from "./lib/nativo.ts";
+import { registrarServiceWorker } from "./lib/actualizacion.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router";
@@ -26,6 +30,12 @@ import { PreguntaProvider } from "./lib/pregunta.tsx";
 import { EleccionProvider } from "./lib/eleccion.tsx";
 import { Movimientos } from "./pages/Movimientos.tsx";
 
+// E29: la app se guarda para abrir sin conexión (solo en la versión compilada).
+// En Android e iOS la app ya está en el teléfono: no hace falta.
+if (import.meta.env.PROD && !esNativa()) registrarServiceWorker();
+// E37: la app nativa recibe aquí la vuelta del inicio de sesión en el navegador.
+if (esNativa()) escucharVuelta();
+
 const raiz = document.getElementById("root");
 if (!raiz) throw new Error("Falta el elemento #root");
 
@@ -48,6 +58,7 @@ createRoot(raiz).render(
             <Route path="/mfa" element={<SegundoFactor />} />
             <Route path="/terminos" element={<Legal tipo="terminos" />} />
             <Route path="/privacidad" element={<Legal tipo="privacidad" />} />
+            <Route path="/app-nativa" element={<AppNativa />} />
             <Route path="/bienvenida" element={<Protegida><Bienvenida /></Protegida>} />
             <Route element={<Protegida><AppShell /></Protegida>}>
               <Route index element={<Inicio />} />

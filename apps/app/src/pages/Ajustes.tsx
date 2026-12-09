@@ -3,17 +3,21 @@ import { Icon } from "../components/Icon.tsx";
 import { Pagina } from "../components/Pagina.tsx";
 import { useTema, type Tema } from "../lib/theme.ts";
 import { DobleFactor, SesionAjustes } from "./Seguridad.tsx";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useCalculo, useFuente } from "../lib/calculo.ts";
 import { useDatos } from "../lib/datos.tsx";
 import { useAviso } from "../lib/aviso.tsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { computeSnapshot, type ReserveConfig } from "@fincal/engine";
 import { leerImporte } from "@fincal/data";
 import { Aviso, Segmentado } from "../components/Formulario.tsx";
 import { dinero } from "../lib/formato.ts";
 import { descargar } from "../lib/csv.ts";
 import { zipDeDatos } from "../lib/exportar.ts";
+import { EliminarCuenta } from "../components/EliminarCuenta.tsx";
+import { Notificaciones } from "../components/Notificaciones.tsx";
+import { esNativa } from "../lib/nativo.ts";
+import { biometriaDisponible, bloqueoActivo, guardarBloqueo, verificar } from "../lib/bloqueo.ts";
 
 const OPCIONES: { valor: Tema; nombre: string; ayuda: string; vista: [string, string] }[] = [
   { valor: "automatico", nombre: "Automático", ayuda: "Sigue el ajuste de tu celular o computadora: claro de día y oscuro de noche, si así lo tienes configurado.", vista: ["#e8edea", "#0b0f0e"] },
@@ -159,6 +163,8 @@ export function Ajustes() {
         <DobleFactor />
         <SesionAjustes />
       </div>
+      <Notificaciones />
+      {esNativa() && <SeguridadTelefono />}
       <Privacidad />
     </Pagina>
   );
@@ -169,6 +175,9 @@ function Privacidad() {
   const { ultimaSincronizacion, pendientes, sincronizar, sincronizando } = useDatos();
   const { fuente, demo } = useFuente();
   const [listo, setListo] = useState<string | null>(null);
+  // Al volver de confirmar con Google (?eliminar=1) la hoja se abre sola.
+  const [params] = useSearchParams();
+  const [eliminar, setEliminar] = useState(() => params.get("eliminar") === "1");
   const minutos = ultimaSincronizacion ? Math.max(0, Math.round((Date.now() - ultimaSincronizacion) / 60_000)) : null;
   const estado = demo
     ? "Estás en la demostración: el archivo tendrá los datos de ejemplo."
@@ -197,6 +206,45 @@ function Privacidad() {
         }} className="press min-h-[52px] cursor-pointer rounded-control border-0 bg-primary font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60">Descargar mis datos (.zip)</button>
         <p role="status" className="m-0 text-xs text-muted">{listo ?? ""}</p>
       </div>
+      <Link to="/privacidad" className="flex min-h-11 items-center text-sm text-info underline underline-offset-2">Política de privacidad</Link>
+      <div className="flex flex-col gap-2 rounded-card border border-border bg-card p-4">
+        <h3 className="m-0 text-[15px] font-semibold">Eliminar mi cuenta</h3>
+        <p className="m-0 text-sm text-muted">{demo ? "No disponible en la demostración." : "Borra tu cuenta y todos tus datos, en la nube y en este dispositivo."}</p>
+        <button type="button" disabled={demo} onClick={() => setEliminar(true)}
+          className="press flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control border border-expense/50 bg-transparent text-sm font-medium text-expense disabled:cursor-not-allowed disabled:opacity-50">
+          <Icon name="basura" size={16} />Eliminar mi cuenta
+        </button>
+      </div>
+      {eliminar && <EliminarCuenta onCerrar={() => setEliminar(false)} />}
+    </section>
+  );
+}
+
+/** App nativa (E34): pedir Face ID, huella o el código del teléfono al abrir FINCAL. Viene apagado. */
+function SeguridadTelefono() {
+  const [activo, setActivo] = useState(bloqueoActivo);
+  const [nombre, setNombre] = useState("Face ID o huella");
+  const [aviso, setAviso] = useState<string | null>(null);
+  useEffect(() => { void biometriaDisponible().then((b) => setNombre(b.nombre)); }, []);
+  const cambiar = async () => {
+    setAviso(null);
+    if (activo) { guardarBloqueo(false); setActivo(false); return; }
+    // Se confirma una vez antes de activarlo, para no quedar fuera por error.
+    if (!(await verificar())) return setAviso("No se pudo verificar. Revisa que el teléfono tenga Face ID, huella o código configurado.");
+    guardarBloqueo(true);
+    setActivo(true);
+  };
+  return (
+    <section aria-labelledby="seguridad-tel" className="rise flex max-w-xl flex-col gap-3">
+      <h2 id="seguridad-tel" className="m-0 text-base font-semibold">Seguridad del teléfono</h2>
+      <button type="button" role="switch" aria-checked={activo} onClick={() => void cambiar()}
+        className="press flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-card border border-border bg-card px-4 py-3 text-left text-text">
+        <span className="flex flex-col"><span className="text-sm font-medium">Pedir {nombre} al abrir</span>
+          <span className="text-xs text-muted">También al volver a FINCAL después de un minuto fuera. Si falla, puedes usar el código del teléfono.</span></span>
+        <span aria-hidden="true" className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 ${activo ? "bg-primary" : "bg-border-strong"}`}><span className={`size-5 rounded-full bg-white transition-transform ${activo ? "translate-x-5" : ""}`} /></span>
+      </button>
+      {aviso && <p role="alert" className="m-0 text-[13px] text-expense">{aviso}</p>}
+      <p className="m-0 text-xs text-muted">Tus datos ya están cifrados en este teléfono; esto agrega un paso al abrir la app.</p>
     </section>
   );
 }

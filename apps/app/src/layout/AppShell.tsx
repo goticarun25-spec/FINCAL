@@ -6,6 +6,11 @@ import { useDatos } from "../lib/datos.tsx";
 import { useCalculo } from "../lib/calculo.ts";
 import { useAlertas } from "../lib/useAlertas.ts";
 import { useOcultarAlBajar } from "../lib/useOcultarAlBajar.ts";
+import { InstalarLateral } from "../components/Instalar.tsx";
+import { AvisoSinConexion, AvisoVersionNueva } from "../components/AvisosApp.tsx";
+import { AvisosLocales } from "../components/AvisosLocales.tsx";
+import { Bloqueo } from "../components/Bloqueo.tsx";
+import { esNativa } from "../lib/nativo.ts";
 
 function Logo({ compacto = false }: { compacto?: boolean }) {
   return (
@@ -48,6 +53,7 @@ function BarraLateral() {
       {SECUNDARIAS.filter((s) => s.ruta !== "/tarjetas" || tarjetas).map((s) => <ItemLateral key={s.ruta} s={s} />)}
       <div className="flex-1" />
       <ItemLateral s={{ ruta: "/ajustes", nombre: "Ajustes", icono: "ajustes" }} />
+      <InstalarLateral />
     </nav>
   );
 }
@@ -89,12 +95,14 @@ function FranjaDemo() {
 export function AppShell() {
   const abrir = useNuevoMovimiento();
   const [oculto, mostrar] = useOcultarAlBajar();
+  const nativa = esNativa();
   return (
     <div className="flex min-h-dvh">
       <BarraLateral />
       {/* Espacio para la barra inferior y el botón «+» (148 px): el final de cada pantalla no queda tapado. */}
       <main className="min-w-0 flex-1 pb-[176px] md:pb-0">
         <FranjaDemo />
+        <AvisoSinConexion />
         <Outlet />
       </main>
       {/* Si se enfoca con el teclado mientras está escondido, vuelve a aparecer. */}
@@ -103,6 +111,8 @@ export function AppShell() {
         <Icon name="mas" size={24} strokeWidth={2.4} />
       </button>
       <BarraInferior />
+      <AvisoVersionNueva />
+      {nativa && <><AvisosLocales /><Bloqueo /></>}
     </div>
   );
 }

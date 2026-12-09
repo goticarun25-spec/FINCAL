@@ -1,6 +1,7 @@
 /**
  * Edge Function: eliminación de la cuenta desde la app (exigida por Apple y por la Ley 29733).
  *
+ * 0. Exige la identidad confirmada hace poco (E36, _shared/reautenticacion.ts).
  * 1. Con el token del usuario: request_account_deletion() bloquea la cuenta en el acto (la
  *    sincronización responde FC404 a todos sus dispositivos) y registra la solicitud.
  * 2. Con la llave de servicio, que solo vive aquí: borra el usuario de auth.users, y todos sus
@@ -9,6 +10,7 @@
  */
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { CORS_HEADERS, fromDbError, json } from "../_shared/http.ts";
+import { leerCarga, reautenticacionReciente } from "../_shared/reautenticacion.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
@@ -23,6 +25,11 @@ Deno.serve(async (request) => {
   });
   const { data: userData, error: userError } = await userClient.auth.getUser();
   if (userError || !userData.user) return json(401, { error: "Sesión no válida" });
+
+  // E36: solo con la identidad confirmada en los últimos 10 minutos (y el doble factor si lo tiene).
+  const tieneDobleFactor = (userData.user.factors ?? []).some((f) => f.status === "verified");
+  const veredicto = reautenticacionReciente(leerCarga(authorization.replace(/^Bearer\s+/i, "")), Math.floor(Date.now() / 1000), tieneDobleFactor);
+  if (veredicto !== "ok") return json(403, { error: veredicto === "falta-doble-factor" ? "Falta el código de doble factor" : "Vuelve a confirmar tu identidad", code: veredicto });
 
   const { error: requestError } = await userClient.rpc("request_account_deletion");
   if (requestError) return fromDbError(requestError);

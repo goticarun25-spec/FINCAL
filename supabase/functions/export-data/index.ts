@@ -27,7 +27,7 @@ Deno.serve(async (request) => {
   const zip = buildExportZip(data as ExportPayload, now);
   // Solo un identificador técnico en el registro: nunca importes, nombres ni correos.
   console.log(JSON.stringify({ event: "export", bytes: zip.bytes.length }));
-  return new Response(zip.bytes, {
+  return new Response(new Uint8Array(zip.bytes), {
     headers: {
       ...CORS_HEADERS,
       "Content-Type": "application/zip",

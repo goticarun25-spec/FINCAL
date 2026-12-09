@@ -30,6 +30,13 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Revisar tipos de la app
         run: npx tsc -p apps/app/tsconfig.json
+      - name: Pruebas de las funciones del servidor (sin Deno)
+        run: node --experimental-strip-types --test supabase/functions/_shared/*.test.ts
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Las Edge Functions compilan en Deno (incluido el motor que usan)
+        run: for f in supabase/functions/*/index.ts; do deno check "$f" || exit 1; done
       - name: Compilar la app web
         run: npm run build:app
 
@@ -88,3 +95,77 @@ jobs:
         run: npm run test:data
       - name: Las mismas pruebas de sincronización con la base IndexedDB de la app web
         run: npm run test:data:idb
+
+  # E35 · Paso 9.5: APK de prueba (sin firmar para tiendas) que se descarga desde GitHub Actions.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ¿Ya existe el proyecto de Android?
+        id: hay
+        run: if [ -d apps/app/android ]; then echo "si=true" >> "$GITHUB_OUTPUT"; else echo "::notice::Aún no hay proyecto de Android."; fi
+      - uses: actions/setup-node@v4
+        if: steps.hay.outputs.si == 'true'
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        if: steps.hay.outputs.si == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Instalar dependencias
+        if: steps.hay.outputs.si == 'true'
+        run: npm install --no-audit --no-fund
+      - name: Compilar la app web y copiarla al proyecto
+        if: steps.hay.outputs.si == 'true'
+        env:
+          # E37: la app abre la página web de esta misma rama para iniciar sesión (main: la publicada).
+          VITE_WEB_ORIGEN: ${{ github.ref_name == 'main' && 'https://fincal.fincal-appcarunder.workers.dev' || format('https://{0}-fincal.fincal-appcarunder.workers.dev', github.ref_name) }}
+        run: npm run build:app && cd apps/app && npx cap sync android
+      - name: Compilar el APK de prueba
+        if: steps.hay.outputs.si == 'true'
+        working-directory: apps/app/android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: steps.hay.outputs.si == 'true'
+        with:
+          name: FINCAL-android-prueba
+          path: apps/app/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+  # E35 · Paso 9.5: proyecto de iOS listo para abrir en Xcode, con la app web ya copiada y los
+  # complementos de Capacitor en su lugar. Se descarga desde Actions; no hace falta Node en la Mac.
+  ios:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ¿Ya existe el proyecto de iOS?
+        id: hay
+        run: if [ -d apps/app/ios ]; then echo "si=true" >> "$GITHUB_OUTPUT"; else echo "::notice::Aún no hay proyecto de iOS."; fi
+      - uses: actions/setup-node@v4
+        if: steps.hay.outputs.si == 'true'
+        with:
+          node-version: 22
+      - name: Instalar dependencias
+        if: steps.hay.outputs.si == 'true'
+        run: npm install --no-audit --no-fund
+      - name: Compilar la app web y copiarla al proyecto
+        if: steps.hay.outputs.si == 'true'
+        env:
+          # E37: la app abre la página web de esta misma rama para iniciar sesión (main: la publicada).
+          VITE_WEB_ORIGEN: ${{ github.ref_name == 'main' && 'https://fincal.fincal-appcarunder.workers.dev' || format('https://{0}-fincal.fincal-appcarunder.workers.dev', github.ref_name) }}
+        run: npm run build:app && cd apps/app && npx cap sync ios
+      - name: Armar la carpeta para Xcode
+        if: steps.hay.outputs.si == 'true'
+        run: |
+          D="$RUNNER_TEMP/FINCAL-ios"
+          mkdir -p "$D/apps/app" "$D/node_modules/@capacitor"
+          cp -R apps/app/ios "$D/apps/app/"
+          for p in $(grep -o 'node_modules/@capacitor/[a-z-]*' apps/app/ios/App/CapApp-SPM/Package.swift | sort -u); do cp -R "$p" "$D/node_modules/@capacitor/"; done
+          cp docs/ios-en-tu-mac.md "$D/LEEME.md"
+      - uses: actions/upload-artifact@v4
+        if: steps.hay.outputs.si == 'true'
+        with:
+          name: FINCAL-ios-xcode
+          path: ${{ runner.temp }}/FINCAL-ios
+          retention-days: 30

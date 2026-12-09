@@ -1,0 +1,98 @@
+name: Configurar avisos push
+
+# E31 · Paso 9.4. Crea, una sola vez, las llaves de los avisos (VAPID) y el secreto del proceso
+# diario directamente en los secretos de Supabase: nadie los ve ni pasan por el chat ni por un
+# computador personal. Después programa el proceso diario (pg_cron, cada hora) con ese secreto en
+# el Vault de la base. Es idempotente: si las llaves ya existen, no las cambia.
+on:
+  push:
+    paths:
+      - ".github/workflows/configurar-avisos.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: configurar-avisos
+  cancel-in-progress: false
+
+jobs:
+  configurar:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+      # Contacto que exige VAPID: la dirección pública de la app.
+      SUJETO: https://fincal.fincal-appcarunder.workers.dev
+    steps:
+      - name: Comprobar que el proyecto está configurado
+        id: check
+        run: |
+          if [ -z "$SUPABASE_PROJECT_ID" ] || [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Faltan los secretos de Supabase; no se configura nada."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.configured == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.configured == 'true'
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v1
+        if: steps.check.outputs.configured == 'true'
+        with:
+          version: latest
+      - name: Crear las llaves que falten
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          NOMBRES=$(supabase secrets list --project-ref "$SUPABASE_PROJECT_ID" -o json | python3 -c 'import json,sys; print(" ".join(s["name"] for s in json.load(sys.stdin)))')
+          ARCHIVO="$RUNNER_TEMP/avisos.env"
+          if [[ " $NOMBRES " != *" VAPID_PRIVATE_KEY "* ]]; then
+            node scripts/llaves-avisos.mjs "$ARCHIVO" "$SUJETO"
+            echo "NUEVO_CRON=1" >> "$GITHUB_ENV"
+          elif [[ " $NOMBRES " != *" FINCAL_CRON_SECRET "* ]]; then
+            node scripts/llaves-avisos.mjs "$ARCHIVO" "$SUJETO" solo-cron
+            echo "NUEVO_CRON=1" >> "$GITHUB_ENV"
+          else
+            echo "Las llaves ya existían: no se cambian."
+          fi
+          if [ -f "$ARCHIVO" ]; then
+            supabase secrets set --project-ref "$SUPABASE_PROJECT_ID" --env-file "$ARCHIVO" --yes >/dev/null
+            # El secreto del proceso diario también va al Vault de la base, para pg_cron.
+            grep '^FINCAL_CRON_SECRET=' "$ARCHIVO" | cut -d= -f2- > "$RUNNER_TEMP/cron.txt"
+            rm -f "$ARCHIVO"
+            echo "Llaves guardadas en los secretos de Supabase."
+          fi
+      - name: Programar el proceso diario (pg_cron cada hora)
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          CLAVE=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"],safe=""))')
+          echo "::add-mask::$CLAVE"
+          DB_URL="postgresql://postgres.${SUPABASE_PROJECT_ID}:${CLAVE}@aws-1-sa-east-1.pooler.supabase.com:5432/postgres"
+          echo "::add-mask::$DB_URL"
+          URL_FUNCION="https://${SUPABASE_PROJECT_ID}.supabase.co/functions/v1/push-daily"
+          CRON=""
+          if [ -f "$RUNNER_TEMP/cron.txt" ]; then CRON=$(cat "$RUNNER_TEMP/cron.txt"); echo "::add-mask::$CRON"; rm -f "$RUNNER_TEMP/cron.txt"; fi
+          psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -v url="$URL_FUNCION" -v cron="$CRON" <<'SQL'
+          create extension if not exists pg_cron;
+          create extension if not exists pg_net with schema extensions;
+          -- La dirección de la función y (si es nuevo) el secreto, guardados cifrados en el Vault.
+          select vault.update_secret(id, :'url') from vault.secrets where name = 'fincal_push_daily_url';
+          select vault.create_secret(:'url', 'fincal_push_daily_url') where not exists (select 1 from vault.secrets where name = 'fincal_push_daily_url');
+          select vault.update_secret(id, :'cron') from vault.secrets where name = 'fincal_cron_secret' and :'cron' <> '';
+          select vault.create_secret(:'cron', 'fincal_cron_secret') where :'cron' <> '' and not exists (select 1 from vault.secrets where name = 'fincal_cron_secret');
+          -- Cada hora, al minuto 7. Con el mismo nombre, schedule reemplaza la tarea anterior.
+          select cron.schedule('fincal-avisos', '7 * * * *', $job$
+            select net.http_post(
+              url := (select decrypted_secret from vault.decrypted_secrets where name = 'fincal_push_daily_url'),
+              headers := jsonb_build_object('Content-Type', 'application/json',
+                'x-fincal-cron', (select decrypted_secret from vault.decrypted_secrets where name = 'fincal_cron_secret')),
+              body := '{}'::jsonb,
+              timeout_milliseconds := 60000)
+          $job$);
+          SQL
+          echo "Proceso diario programado: cada hora, al minuto 7."
+      - name: Qué quedó configurado (solo nombres)
+        if: steps.check.outputs.configured == 'true'
+        run: supabase secrets list --project-ref "$SUPABASE_PROJECT_ID" -o json | python3 -c 'import json,sys; n=[s["name"] for s in json.load(sys.stdin)]; [print(("✓ " if x in n else "✗ ")+x) for x in ["VAPID_PUBLIC_KEY","VAPID_PRIVATE_KEY","VAPID_SUBJECT","FINCAL_CRON_SECRET"]]'

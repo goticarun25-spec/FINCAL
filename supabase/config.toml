@@ -46,3 +46,19 @@ verify_jwt = true
 
 [functions.delete-account]
 verify_jwt = true
+
+# Avisos push (fase 9.4). push-config da la llave pública; push-daily la llama pg_cron con su
+# propio secreto (x-fincal-cron), por eso no exige sesión.
+[functions.push-config]
+verify_jwt = false
+
+[functions.push-test]
+verify_jwt = true
+
+[functions.push-daily]
+verify_jwt = false
+
+# Inicio de sesión de la app nativa (E37): «crear» valida la sesión dentro de la función y
+# «canjear» llega sin sesión (la protege el verificador PKCE).
+[functions.sesion-nativa]
+verify_jwt = false

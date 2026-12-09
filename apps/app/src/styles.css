@@ -37,6 +37,11 @@
   --ease-fincal: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* Inter servida por la propia app (sin Google Fonts): funciona sin conexión y no avisa a terceros. */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fuentes/inter-regular.woff") format("woff"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fuentes/inter-medium.woff") format("woff"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fuentes/inter-semibold.woff") format("woff"); }
+
 @layer base {
   html {
     background: var(--color-bg);
