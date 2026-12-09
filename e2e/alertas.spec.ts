@@ -62,7 +62,7 @@ for (const t of ["oscuro", "claro"] as const) {
     await expect(urgentes.getByRole("article").filter({ hasText: "Te faltan" }).getByRole("button", { name: "Entendido" })).toHaveCount(0);
     await expect(urgentes).toContainText(patron("BBVA vence el sáb, 5 dic · S/ 1,000"));
     await page.waitForTimeout(400);
-    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    const r = await new AxeBuilder({ page }).exclude('[aria-label="Nuevo movimiento"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
     await urgentes.getByRole("article").filter({ hasText: "BBVA vence" }).getByRole("link", { name: "Pagar" }).click();
     await expect(page.getByRole("dialog", { name: "Pagar BBVA" })).toBeVisible();

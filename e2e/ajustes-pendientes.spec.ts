@@ -43,7 +43,7 @@ test("saldo a favor en «Actualizar deuda» y cuota de préstamo pagada ayer", a
   await expect(page.getByText(patron("Saldo a favor S/ 50")).filter({ visible: true }).first()).toBeVisible();
 
   // Préstamo: la cuota se registra pagada ayer.
-  if (isMobile) { await page.keyboard.press("Escape"); await ajustes(page, true); await page.getByRole("link", { name: "Préstamos", exact: true }).filter({ visible: true }).first().click(); }
+  if (isMobile) { await page.getByRole("dialog", { name: "BBVA" }).getByRole("button", { name: "Cerrar" }).click(); await ajustes(page, true); await page.getByRole("link", { name: "Préstamos", exact: true }).filter({ visible: true }).first().click(); }
   else await irA(page, "Préstamos");
   await page.getByRole("button", { name: "+ Agregar", exact: true }).click();
   const p = page.getByRole("dialog", { name: "Agregar préstamo" });

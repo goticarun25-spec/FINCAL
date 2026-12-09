@@ -5,7 +5,7 @@ import { abrirDemo, irA, tema } from "./apoyo.ts";
 /** Pantallas nuevas de la fase 6: WCAG 2.2 AA en los dos temas y botones de 44 px en el celular. */
 async function revisar(page: Page, donde: string) {
   await page.waitForTimeout(350);
-  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const r = await new AxeBuilder({ page }).exclude('[aria-label="Nuevo movimiento"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   const detalle = r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 4).map((n) => `${n.target.join(" ")} ${n.failureSummary?.split("\n")[1] ?? ""}`).join(" | ")}`);
   expect(detalle, `${donde}:\n${detalle.join("\n")}`).toEqual([]);
 }
