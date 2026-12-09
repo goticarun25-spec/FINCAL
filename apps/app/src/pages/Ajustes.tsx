@@ -15,6 +15,7 @@ import { dinero } from "../lib/formato.ts";
 import { descargar } from "../lib/csv.ts";
 import { zipDeDatos } from "../lib/exportar.ts";
 import { EliminarCuenta } from "../components/EliminarCuenta.tsx";
+import { Notificaciones } from "../components/Notificaciones.tsx";
 
 const OPCIONES: { valor: Tema; nombre: string; ayuda: string; vista: [string, string] }[] = [
   { valor: "automatico", nombre: "Automático", ayuda: "Sigue el ajuste de tu celular o computadora: claro de día y oscuro de noche, si así lo tienes configurado.", vista: ["#e8edea", "#0b0f0e"] },
@@ -160,6 +161,7 @@ export function Ajustes() {
         <DobleFactor />
         <SesionAjustes />
       </div>
+      <Notificaciones />
       <Privacidad />
     </Pagina>
   );

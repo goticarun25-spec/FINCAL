@@ -32,6 +32,11 @@ jobs:
         run: npx tsc -p apps/app/tsconfig.json
       - name: Pruebas de las funciones del servidor (sin Deno)
         run: node --experimental-strip-types --test supabase/functions/_shared/*.test.ts
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Las Edge Functions compilan en Deno (incluido el motor que usan)
+        run: for f in supabase/functions/*/index.ts; do deno check "$f" || exit 1; done
       - name: Compilar la app web
         run: npm run build:app
 

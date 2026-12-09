@@ -48,3 +48,32 @@ self.addEventListener("fetch", (evento) => {
     return respuesta;
   })());
 });
+
+// E31: avisos push. El contenido llega cifrado y sin montos; al tocarlo abre la pantalla indicada.
+self.addEventListener("push", (evento) => {
+  let datos = {};
+  try { datos = evento.data ? evento.data.json() : {}; } catch { datos = {}; }
+  evento.waitUntil(self.registration.showNotification(datos.titulo || "FINCAL", {
+    body: datos.cuerpo || "",
+    tag: datos.etiqueta || "fincal",
+    icon: "/iconos/icono-192.png",
+    badge: "/iconos/icono-192.png",
+    lang: "es",
+    data: { url: datos.url || "/" },
+  }));
+});
+
+self.addEventListener("notificationclick", (evento) => {
+  evento.notification.close();
+  const destino = new URL((evento.notification.data && evento.notification.data.url) || "/", self.location.origin);
+  if (destino.origin !== self.location.origin) return;
+  evento.waitUntil((async () => {
+    for (const ventana of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
+      if (new URL(ventana.url).origin === self.location.origin) {
+        await ventana.focus();
+        return ventana.navigate(destino.href);
+      }
+    }
+    return self.clients.openWindow(destino.href);
+  })());
+});

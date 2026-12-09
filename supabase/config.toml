@@ -46,3 +46,14 @@ verify_jwt = true
 
 [functions.delete-account]
 verify_jwt = true
+
+# Avisos push (fase 9.4). push-config da la llave pública; push-daily la llama pg_cron con su
+# propio secreto (x-fincal-cron), por eso no exige sesión.
+[functions.push-config]
+verify_jwt = false
+
+[functions.push-test]
+verify_jwt = true
+
+[functions.push-daily]
+verify_jwt = false
