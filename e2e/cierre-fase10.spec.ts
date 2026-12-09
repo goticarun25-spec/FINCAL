@@ -36,6 +36,7 @@ for (const t of ["oscuro", "claro"] as const) {
     await expect(page).toHaveURL(/#derechos$/);
     await expect(page.getByRole("heading", { name: "5. Tus derechos" })).toBeInViewport();
     await expect(page.getByText("cierra sesión al terminar")).toBeVisible();
+    await expect(page.getByText("escribe a fincal.appcarunder@gmail.com")).toBeVisible();
     await revisar(page, `Política (${t})`);
     if (isMobile) expect(await chicos(page)).toEqual([]);
     await page.getByRole("link", { name: "Ver los términos de uso" }).click();

@@ -5,7 +5,7 @@
  */
 export const RESPONSABLE = "Carlos Chavez, persona natural (Perú)";
 /** Correo público de contacto. Vacío: se pide escribir desde «Reportar un problema». */
-export const CORREO_CONTACTO = "";
+export const CORREO_CONTACTO = "fincal.appcarunder@gmail.com";
 export const VERSION_LEGAL = "2026-12 (borrador)";
 export const FECHA_LEGAL = "10 de diciembre de 2026";
 
@@ -54,7 +54,7 @@ export const PRIVACIDAD: Seccion[] = [
     "FINCAL es para mayores de 18 años. No recogemos a sabiendas datos de menores.",
   ] },
   { id: "reclamos", titulo: "Cómo reclamar", parrafos: [
-    `Responsable del banco de datos: ${RESPONSABLE}.`,
+    `Responsable del banco de datos: ${RESPONSABLE}. Contacto: ${CORREO_CONTACTO}.`,
     "Si no quedas conforme con nuestra respuesta, puedes reclamar ante la Autoridad Nacional de Protección de Datos Personales del Ministerio de Justicia y Derechos Humanos.",
   ] },
 ];
