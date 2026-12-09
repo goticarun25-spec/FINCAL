@@ -46,7 +46,10 @@ export async function entrar(page: Page, correo: string): Promise<void> {
 
 /** Bienvenida mínima: soles, una cuenta con S/ 1,000, sin tarjetas, sin fijos, reserva sugerida. */
 export async function bienvenida(page: Page): Promise<void> {
-  await expect(page.getByRole("heading", { name: "Bienvenido a FINCAL" })).toBeVisible({ timeout: 30_000 });
+  const titulo = page.getByRole("heading", { name: "Bienvenido a FINCAL" });
+  await titulo.waitFor({ timeout: 30_000 }).catch(() => undefined);
+  const estado = async () => `${page.url()} → «${(await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 300)}»`;
+  await expect(titulo, await estado()).toBeVisible({ timeout: 1_000 });
   await page.getByRole("button", { name: "Continuar" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
   await page.getByLabel("Nombre").fill("Cuenta sueldo");
