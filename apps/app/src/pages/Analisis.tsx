@@ -168,8 +168,9 @@ export function Analisis() {
           <dl className="num m-0 flex flex-col rounded-card border border-border bg-card px-3.5">
             <div className="flex justify-between gap-2 py-2.5 text-sm"><dt>Periodo</dt><dd className="m-0 font-semibold">{fecha(filtro.desde)} al {fecha(filtro.hasta)}</dd></div>
             <div className="flex justify-between gap-2 border-t border-border py-2.5 text-sm"><dt>Cuentas y categorías</dt><dd className="m-0 text-right font-semibold">{filtro.cuentas ? filtro.cuentas.map((c) => calculo.nombres.get(c) || "Cuenta").join(", ") : "Utilizables"} · {filtro.categorias ? filtro.categorias.map((c) => cats.find((x) => x.id === c)?.nombre ?? "").join(", ") : "Todas"}</dd></div>
-            <div className="flex flex-col gap-0.5 border-t border-border py-2.5 text-sm"><div className="flex justify-between gap-2"><dt>Filas</dt><dd className="m-0 font-semibold">{resultado.filas.length} {resultado.filas.length === 1 ? "movimiento" : "movimientos"}</dd></div>
-              <span className="text-xs text-muted">Ingresos {dinero(t.income, m)} · Gastos {dinero(t.expenses, m)}</span></div>
+            <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 border-t border-border py-2.5 text-sm"><dt>Filas</dt>
+              <dd className="m-0 text-right"><span className="font-semibold">{resultado.filas.length} {resultado.filas.length === 1 ? "movimiento" : "movimientos"}</span>
+                <span className="block text-xs text-muted">Ingresos {dinero(t.income, m)} · Gastos {dinero(t.expenses, m)}</span></dd></div>
           </dl>
           <p className="m-0 text-xs text-muted">Columnas: fecha, descripción, categoría, tipo, monto, moneda, cuenta o tarjeta y estado. Montos con punto decimal (1500.00) y fechas como {filtro.desde}. Las compras en cuotas incluyen sus intereses, igual que el total de gastos.</p>
           <button type="button" onClick={() => {
