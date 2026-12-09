@@ -14,6 +14,12 @@ jobs:
           node-version: 22
       - name: Instalar dependencias de desarrollo
         run: npm install --no-audit --no-fund
+      - name: Diagnóstico temporal de tipos
+        continue-on-error: true
+        run: |
+          npx tsc -v
+          npm ls typescript @typescript/lib-dom @types/web --all || true
+          npx tsc -p packages/data/tsconfig.json --explainFiles | grep -iE "lib\.dom|lib-dom|types/web" | head -20
       - name: Revisar tipos
         run: npm run typecheck
       - name: Pruebas del motor y cobertura (mínimo 95 %)
