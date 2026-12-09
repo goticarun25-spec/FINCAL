@@ -18,6 +18,7 @@ import { AbrirNuevoMovimiento, Analisis, NoEncontrada } from "./pages/Secciones.
 import { Tarjetas } from "./pages/Tarjetas.tsx";
 import { Prestamos } from "./pages/Prestamos.tsx";
 import { Simulador } from "./pages/Simulador.tsx";
+import { Alertas } from "./pages/Alertas.tsx";
 import { Cuentas } from "./pages/Cuentas.tsx";
 import { Recurrentes } from "./pages/Recurrentes.tsx";
 import { PreguntaProvider } from "./lib/pregunta.tsx";
@@ -58,6 +59,7 @@ createRoot(raiz).render(
               <Route path="tarjetas" element={<Tarjetas />} />
               <Route path="prestamos" element={<Prestamos />} />
               <Route path="simulador" element={<Simulador />} />
+              <Route path="alertas" element={<Alertas />} />
               <Route path="ajustes" element={<Ajustes />} />
               <Route path="*" element={<NoEncontrada />} />
             </Route>

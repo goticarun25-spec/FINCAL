@@ -11,7 +11,8 @@ import { useDatos } from "../lib/datos.tsx";
 import { useTarjetas } from "../lib/tarjetas.ts";
 import { usePrestamos } from "../lib/prestamos.ts";
 import { dinero, fecha } from "../lib/formato.ts";
-import { alertasDe, type AlertaVista } from "../lib/alertas.ts";
+import { type AlertaVista } from "../lib/alertas.ts";
+import { useAlertas } from "../lib/useAlertas.ts";
 
 const hoyTexto = new Intl.DateTimeFormat("es-PE", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
 
@@ -94,11 +95,19 @@ export function Inicio() {
   const nCuentas = calculo?.input.data.accounts.filter((c) => c.currency === moneda && c.status !== "archived" && c.includeInAvailable).length ?? 0;
   // La parte de tarjetas del comprometido lleva otro tono en la barra (sección «Cambios en Inicio»).
   const tarjetasEnBarra = deTarjetas + (a?.undatedDebt ?? 0n);
-  const alertas = calculo ? alertasDe(calculo, moneda).filter((x) => !x.clave.startsWith("shortfall:")) : [];
+  // En Inicio el faltante ya se ve en «Puedes gastar hoy»; el resto, hasta 3 (sección «Inicio»).
+  const todasAlertas = useAlertas();
+  const alertas = todasAlertas.visibles.filter((x) => !x.clave.startsWith("shortfall:"));
 
   return (
     <Pagina>
-      <Cabecera titulo="Hola" subtitulo={hoyTexto.charAt(0).toUpperCase() + hoyTexto.slice(1)} />
+      <Cabecera titulo="Hola" subtitulo={hoyTexto.charAt(0).toUpperCase() + hoyTexto.slice(1)}>
+        <Link to="/alertas" aria-label={`Alertas${todasAlertas.visibles.length ? `: ${todasAlertas.visibles.length} ${todasAlertas.visibles.length === 1 ? "nueva" : "nuevas"}` : ""}`}
+          className="press relative flex size-11 items-center justify-center rounded-full border border-border text-text md:hidden">
+          <Icon name="campana" size={18} />
+          {todasAlertas.visibles.length > 0 && <span aria-hidden="true" className="num absolute -top-0.5 -right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-info px-1 text-[11px] font-semibold text-bg">{todasAlertas.visibles.length}</span>}
+        </Link>
+      </Cabecera>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       {!a ? <Vacio /> : (
         <section aria-labelledby="disp"
@@ -169,8 +178,13 @@ export function Inicio() {
 
       {alertas.length > 0 && (
         <section aria-labelledby="alertas-inicio" className="rise flex flex-col gap-2">
-          <h2 id="alertas-inicio" className="m-0 text-base font-semibold">Alertas</h2>
-          <div className="grid gap-2 md:grid-cols-3">{alertas.slice(0, 3).map((x) => <TarjetaAlerta key={x.clave} a={x} />)}</div>
+          <div className="flex items-center justify-between">
+            <h2 id="alertas-inicio" className="m-0 text-base font-semibold">Alertas</h2>
+            <Link to="/alertas" className="flex min-h-11 items-center text-[13px] text-info">Ver todas</Link>
+          </div>
+          <div className="grid gap-2 md:grid-cols-3">{alertas.slice(0, 3).map((x) => (
+            <TarjetaAlerta key={x.clave} a={x}>{x.ocultable && <button type="button" onClick={() => todasAlertas.ocultar(x.clave)} className="press min-h-11 cursor-pointer rounded-control border-0 bg-transparent px-3 text-[13px] text-muted hover:text-text">Entendido</button>}</TarjetaAlerta>
+          ))}</div>
           {alertas.length > 3 && <p className="m-0 text-xs text-muted">Y {alertas.length - 3} más en los próximos 92 días.</p>}
         </section>
       )}

@@ -4,6 +4,7 @@ import { HERRAMIENTAS, PRINCIPALES, SECUNDARIAS, type Seccion } from "./nav.ts";
 import { useNuevoMovimiento } from "../lib/formulario.tsx";
 import { useDatos } from "../lib/datos.tsx";
 import { useCalculo } from "../lib/calculo.ts";
+import { useAlertas } from "../lib/useAlertas.ts";
 
 function Logo({ compacto = false }: { compacto?: boolean }) {
   return (
@@ -17,7 +18,7 @@ function Logo({ compacto = false }: { compacto?: boolean }) {
   );
 }
 
-function ItemLateral({ s }: { s: Seccion }) {
+function ItemLateral({ s, contador = 0 }: { s: Seccion; contador?: number }) {
   return (
     <NavLink to={s.ruta} end={s.ruta === "/"} title={s.nombre}
       className={({ isActive }) =>
@@ -25,7 +26,8 @@ function ItemLateral({ s }: { s: Seccion }) {
           isActive ? "bg-card font-medium text-text shadow-[inset_2px_0_0_var(--color-income)]" : "text-muted hover:bg-card hover:text-text"
         }`}>
       <Icon name={s.icono} />
-      <span className="md:max-lg:sr-only">{s.nombre}</span>
+      <span className="flex-1 md:max-lg:sr-only">{s.nombre}{contador > 0 && <span className="sr-only">: {contador} {contador === 1 ? "nueva" : "nuevas"}</span>}</span>
+      {contador > 0 && <span aria-hidden="true" className="num flex h-5 min-w-5 items-center justify-center rounded-full bg-info px-1.5 text-xs font-semibold text-bg md:max-lg:hidden">{contador}</span>}
     </NavLink>
   );
 }
@@ -33,13 +35,14 @@ function ItemLateral({ s }: { s: Seccion }) {
 function BarraLateral() {
   // Tarjetas aparece solo si el módulo está activo (sección 3).
   const tarjetas = useCalculo()?.input.cardsEnabled ?? false;
+  const alertas = useAlertas().visibles.length;
   return (
     <nav aria-label="Secciones"
       className="sticky top-0 hidden h-dvh shrink-0 flex-col gap-0.5 border-r border-border bg-surface px-3 py-6 md:flex md:w-[72px] lg:w-60">
       <div className="hidden lg:block"><Logo /></div>
       <div className="lg:hidden"><Logo compacto /></div>
       {PRINCIPALES.map((s) => <ItemLateral key={s.ruta} s={s} />)}
-      {HERRAMIENTAS.map((s) => <ItemLateral key={s.ruta} s={s} />)}
+      {HERRAMIENTAS.map((s) => <ItemLateral key={s.ruta} s={s} contador={s.ruta === "/alertas" ? alertas : 0} />)}
       <div className="mx-3 my-3 h-px bg-border" />
       {SECUNDARIAS.filter((s) => s.ruta !== "/tarjetas" || tarjetas).map((s) => <ItemLateral key={s.ruta} s={s} />)}
       <div className="flex-1" />

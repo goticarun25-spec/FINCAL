@@ -17,6 +17,7 @@ export const PRINCIPALES: Seccion[] = [
 
 /** Herramientas: en la barra lateral debajo de las principales; en celular, desde Inicio. */
 export const HERRAMIENTAS: Seccion[] = [
+  { ruta: "/alertas", nombre: "Alertas", icono: "campana" },
   { ruta: "/simulador", nombre: "Simulador", icono: "simular" },
 ];
 
