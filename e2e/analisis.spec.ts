@@ -108,3 +108,39 @@ test("comparación: con el mes anterior o con el mismo mes del año pasado, tota
   await anual.getByRole("radio", { name: "Mes anterior" }).click();
   await expect(page.getByRole("region", { name: "Comparado con noviembre 2026" })).toBeVisible();
 });
+
+test("exportar CSV: las mismas filas y la misma suma que Análisis", async ({ page }) => {
+  await abrirDemo(page);
+  await irA(page, "Análisis");
+  await page.getByRole("button", { name: "Exportar CSV" }).click();
+  const hoja = page.getByRole("dialog", { name: "Exportar movimientos" });
+  await expect(hoja).toContainText("2 movimientos");
+  const [descarga] = await Promise.all([page.waitForEvent("download"), hoja.getByRole("button", { name: "Descargar CSV" }).click()]);
+  expect(descarga.suggestedFilename()).toBe("fincal-movimientos-2026-12-01_2026-12-31.csv");
+  const texto = Buffer.concat(await (async () => { const c: Buffer[] = []; for await (const b of (await descarga.createReadStream())) c.push(b as Buffer); return c; })()).toString("utf8");
+  expect(texto.charCodeAt(0)).toBe(0xfeff);
+  const lineas = texto.slice(1).trim().split("\r\n");
+  expect(lineas[0]).toBe("Fecha,Descripción,Categoría,Tipo,Monto,Moneda,Cuenta o tarjeta,Estado");
+  expect(lineas.slice(1)).toEqual([
+    expect.stringMatching(/^2026-12-02,Supermercado,Alimentación,Gasto,150\.00,PEN,.+,Realizado$/),
+    expect.stringMatching(/^2026-12-03,Almuerzo,Restaurantes y delivery,Gasto,80\.00,PEN,.+,Realizado$/),
+  ]);
+});
+
+test("Ajustes → Privacidad: descargar mis datos arma un ZIP en el dispositivo", async ({ page, isMobile }) => {
+  await abrirDemo(page);
+  if (isMobile) await page.getByRole("link", { name: /ajustes, cuentas y tarjetas/i }).first().click();
+  else await irA(page, "Ajustes");
+  const priv = page.getByRole("region", { name: "Privacidad" });
+  await expect(priv).toContainText("Estás en la demostración");
+  const [descarga] = await Promise.all([page.waitForEvent("download"), priv.getByRole("button", { name: "Descargar mis datos (.zip)" }).click()]);
+  expect(descarga.suggestedFilename()).toMatch(/^fincal-mis-datos-\d{4}-\d{2}-\d{2}\.zip$/);
+  const c: Buffer[] = [];
+  for await (const b of await descarga.createReadStream()) c.push(b as Buffer);
+  const zip = Buffer.concat(c);
+  expect(zip.subarray(0, 4).toString("hex")).toBe("504b0304");
+  const texto = zip.toString("utf8");
+  for (const nombre of ["LEEME.txt", "datos.json", "cuentas.csv", "movimientos.csv", "fijos.csv"]) expect(texto).toContain(nombre);
+  expect(texto).toContain("Supermercado");
+  await expect(priv.getByRole("status")).toContainText(/Listo: fincal-mis-datos-.+\.zip con \d+ registros/);
+});

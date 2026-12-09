@@ -10,6 +10,8 @@ import { categorias } from "../lib/categorias.ts";
 import { aParametros, analizar, barrasPorMes, deParametros, gastosPorCategoria, indicadores, interesesPorOrigen, periodoAnterior, PERIODOS, rangoDe, saldoDelPeriodo, type FiltroAnalisis, type PeriodoRapido } from "../lib/analisis.ts";
 import { BarrasPorMes, GastosPorCategoria, InteresesYComisiones, SaldoDelPeriodo, TarjetaIndicadores, Comparacion } from "../components/GraficosAnalisis.tsx";
 import { dinero, fecha } from "../lib/formato.ts";
+import { descargar } from "../lib/csv.ts";
+import { csvMovimientos, nombreCsv } from "../lib/exportar.ts";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 export function nombrePeriodo(desde: CivilDate, hasta: CivilDate): string {
@@ -48,6 +50,7 @@ export function Analisis() {
   const [params, setParams] = useSearchParams();
   const [otras, setOtras] = useState(false);
   const [verCategorias, setVerCategorias] = useState(false);
+  const [exportar, setExportar] = useState(false);
   const base = calculo?.input.options.baseCurrency ?? "PEN";
   const hoy = calculo?.hoy ?? "2026-01-01";
   const desdeUrl = deParametros(params, base);
@@ -139,6 +142,7 @@ export function Analisis() {
 
       <div className="rise grid grid-cols-2 gap-2 sm:max-w-md">
         <Link to={`/movimientos?${aParametros(filtro)}`} className="press flex min-h-11 items-center justify-center rounded-control border border-border text-sm font-medium text-text">Ver estos movimientos ({resultado.filas.length})</Link>
+        <button type="button" onClick={() => setExportar(true)} className="press min-h-11 cursor-pointer rounded-control border-0 bg-primary text-sm font-semibold text-on-primary hover:bg-primary-hover">Exportar CSV</button>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start">
@@ -157,6 +161,24 @@ export function Analisis() {
           <InteresesYComisiones datos={graficos.intereses} moneda={m} periodo={nombrePeriodo(filtro.desde, filtro.hasta)} />
         </div>
       </div>
+
+      {exportar && (
+        <Hoja titulo="Exportar movimientos" onCerrar={() => setExportar(false)}>
+          <p className="m-0 text-sm text-muted">Un archivo CSV con los movimientos de este filtro, para abrir en Excel o Google Sheets.</p>
+          <dl className="num m-0 flex flex-col rounded-card border border-border bg-card px-3.5">
+            <div className="flex justify-between gap-2 py-2.5 text-sm"><dt>Periodo</dt><dd className="m-0 font-semibold">{fecha(filtro.desde)} al {fecha(filtro.hasta)}</dd></div>
+            <div className="flex justify-between gap-2 border-t border-border py-2.5 text-sm"><dt>Cuentas y categorías</dt><dd className="m-0 text-right font-semibold">{filtro.cuentas ? filtro.cuentas.map((c) => calculo.nombres.get(c) || "Cuenta").join(", ") : "Utilizables"} · {filtro.categorias ? filtro.categorias.map((c) => cats.find((x) => x.id === c)?.nombre ?? "").join(", ") : "Todas"}</dd></div>
+            <div className="flex flex-col gap-0.5 border-t border-border py-2.5 text-sm"><div className="flex justify-between gap-2"><dt>Filas</dt><dd className="m-0 font-semibold">{resultado.filas.length} {resultado.filas.length === 1 ? "movimiento" : "movimientos"}</dd></div>
+              <span className="text-xs text-muted">Ingresos {dinero(t.income, m)} · Gastos {dinero(t.expenses, m)}</span></div>
+          </dl>
+          <p className="m-0 text-xs text-muted">Columnas: fecha, descripción, categoría, tipo, monto, moneda, cuenta o tarjeta y estado. Montos con punto decimal (1500.00) y fechas como {filtro.desde}. Las compras en cuotas incluyen sus intereses, igual que el total de gastos.</p>
+          <button type="button" onClick={() => {
+            const nombre = (id: string | null) => (id ? cats.find((c) => c.id === id)?.nombre ?? "" : "Sin categoría");
+            descargar(nombreCsv(filtro), csvMovimientos(resultado.filas, filtro, nombre), "text/csv;charset=utf-8");
+            setExportar(false);
+          }} className="press min-h-[52px] cursor-pointer rounded-control border-0 bg-primary font-semibold text-on-primary hover:bg-primary-hover">Descargar CSV</button>
+        </Hoja>
+      )}
 
       {verCategorias && (
         <Hoja titulo="Categorías" onCerrar={() => setVerCategorias(false)}>

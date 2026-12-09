@@ -12,6 +12,8 @@ import { computeSnapshot, type ReserveConfig } from "@fincal/engine";
 import { leerImporte } from "@fincal/data";
 import { Aviso, Segmentado } from "../components/Formulario.tsx";
 import { dinero } from "../lib/formato.ts";
+import { descargar } from "../lib/csv.ts";
+import { zipDeDatos } from "../lib/exportar.ts";
 
 const OPCIONES: { valor: Tema; nombre: string; ayuda: string; vista: [string, string] }[] = [
   { valor: "automatico", nombre: "Automático", ayuda: "Sigue el ajuste de tu celular o computadora: claro de día y oscuro de noche, si así lo tienes configurado.", vista: ["#e8edea", "#0b0f0e"] },
@@ -157,6 +159,44 @@ export function Ajustes() {
         <DobleFactor />
         <SesionAjustes />
       </div>
+      <Privacidad />
     </Pagina>
+  );
+}
+
+/** Ajustes → Privacidad: «Descargar mis datos» en un ZIP armado en el dispositivo (E25). */
+function Privacidad() {
+  const { ultimaSincronizacion, pendientes, sincronizar, sincronizando } = useDatos();
+  const { fuente, demo } = useFuente();
+  const [listo, setListo] = useState<string | null>(null);
+  const minutos = ultimaSincronizacion ? Math.max(0, Math.round((Date.now() - ultimaSincronizacion) / 60_000)) : null;
+  const estado = demo
+    ? "Estás en la demostración: el archivo tendrá los datos de ejemplo."
+    : minutos === null
+      ? "Aún no se sincroniza: el archivo tendrá solo lo que hay en este dispositivo."
+      : `Sincronizado ${minutos === 0 ? "hace un momento" : minutos === 1 ? "hace 1 minuto" : `hace ${minutos} minutos`}${pendientes > 0 ? `; ${pendientes} ${pendientes === 1 ? "cambio" : "cambios"} de este dispositivo aún por subir (igual van en el archivo)` : ""}.`;
+  const reciente = demo || (minutos !== null && minutos < 60);
+  return (
+    <section aria-labelledby="privacidad" className="rise flex max-w-xl flex-col gap-3">
+      <h2 id="privacidad" className="m-0 text-base font-semibold">Privacidad</h2>
+      <div className="flex flex-col gap-2.5 rounded-card border border-border bg-card p-4">
+        <h3 className="m-0 text-[15px] font-semibold">Descargar mis datos</h3>
+        <p className="m-0 text-sm text-muted">Un archivo ZIP con todas tus cuentas, movimientos, fijos, tarjetas, préstamos y ajustes, en CSV y JSON. Se arma en este dispositivo: no pasa por ningún servidor.</p>
+        <p className={`m-0 flex items-start gap-2 text-[13px] ${reciente ? "" : "text-warning"}`}>
+          <Icon name={reciente ? "check" : "info"} className={`mt-0.5 shrink-0 ${reciente ? "text-income" : "text-warning"}`} />
+          <span>{estado}{!reciente && !demo && " Sincroniza antes para incluir lo de tus otros dispositivos."}</span>
+        </p>
+        {!reciente && !demo && (
+          <button type="button" disabled={sincronizando} onClick={() => void sincronizar()} className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text disabled:opacity-60">{sincronizando ? "Sincronizando…" : "Sincronizar ahora"}</button>
+        )}
+        <button type="button" disabled={!fuente} onClick={() => {
+          if (!fuente) return;
+          const z = zipDeDatos(fuente);
+          descargar(z.nombre, z.datos, "application/zip");
+          setListo(`Listo: ${z.nombre} con ${z.filas} ${z.filas === 1 ? "registro" : "registros"} de ${z.tablas} ${z.tablas === 1 ? "tabla" : "tablas"}.`);
+        }} className="press min-h-[52px] cursor-pointer rounded-control border-0 bg-primary font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60">Descargar mis datos (.zip)</button>
+        <p role="status" className="m-0 text-xs text-muted">{listo ?? ""}</p>
+      </div>
+    </section>
   );
 }
