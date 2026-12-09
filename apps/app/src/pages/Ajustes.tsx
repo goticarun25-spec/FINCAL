@@ -3,7 +3,7 @@ import { Icon } from "../components/Icon.tsx";
 import { Pagina } from "../components/Pagina.tsx";
 import { useTema, type Tema } from "../lib/theme.ts";
 import { DobleFactor, SesionAjustes } from "./Seguridad.tsx";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useCalculo, useFuente } from "../lib/calculo.ts";
 import { useDatos } from "../lib/datos.tsx";
 import { useAviso } from "../lib/aviso.tsx";
@@ -14,6 +14,7 @@ import { Aviso, Segmentado } from "../components/Formulario.tsx";
 import { dinero } from "../lib/formato.ts";
 import { descargar } from "../lib/csv.ts";
 import { zipDeDatos } from "../lib/exportar.ts";
+import { EliminarCuenta } from "../components/EliminarCuenta.tsx";
 
 const OPCIONES: { valor: Tema; nombre: string; ayuda: string; vista: [string, string] }[] = [
   { valor: "automatico", nombre: "Automático", ayuda: "Sigue el ajuste de tu celular o computadora: claro de día y oscuro de noche, si así lo tienes configurado.", vista: ["#e8edea", "#0b0f0e"] },
@@ -169,6 +170,9 @@ function Privacidad() {
   const { ultimaSincronizacion, pendientes, sincronizar, sincronizando } = useDatos();
   const { fuente, demo } = useFuente();
   const [listo, setListo] = useState<string | null>(null);
+  // Al volver de confirmar con Google (?eliminar=1) la hoja se abre sola.
+  const [params] = useSearchParams();
+  const [eliminar, setEliminar] = useState(() => params.get("eliminar") === "1");
   const minutos = ultimaSincronizacion ? Math.max(0, Math.round((Date.now() - ultimaSincronizacion) / 60_000)) : null;
   const estado = demo
     ? "Estás en la demostración: el archivo tendrá los datos de ejemplo."
@@ -197,6 +201,16 @@ function Privacidad() {
         }} className="press min-h-[52px] cursor-pointer rounded-control border-0 bg-primary font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60">Descargar mis datos (.zip)</button>
         <p role="status" className="m-0 text-xs text-muted">{listo ?? ""}</p>
       </div>
+      <Link to="/privacidad" className="flex min-h-11 items-center text-sm text-info underline underline-offset-2">Política de privacidad</Link>
+      <div className="flex flex-col gap-2 rounded-card border border-border bg-card p-4">
+        <h3 className="m-0 text-[15px] font-semibold">Eliminar mi cuenta</h3>
+        <p className="m-0 text-sm text-muted">{demo ? "No disponible en la demostración." : "Borra tu cuenta y todos tus datos, en la nube y en este dispositivo."}</p>
+        <button type="button" disabled={demo} onClick={() => setEliminar(true)}
+          className="press flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control border border-expense/50 bg-transparent text-sm font-medium text-expense disabled:cursor-not-allowed disabled:opacity-50">
+          <Icon name="basura" size={16} />Eliminar mi cuenta
+        </button>
+      </div>
+      {eliminar && <EliminarCuenta onCerrar={() => setEliminar(false)} />}
     </section>
   );
 }

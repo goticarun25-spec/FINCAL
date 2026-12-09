@@ -8,7 +8,7 @@ import { useSesion } from "../lib/auth.tsx";
 import { VERSION_TERMINOS } from "../lib/config.ts";
 import { mensajeError, supabase, volverA } from "../lib/supabase.ts";
 
-function useCaptcha() {
+export function useCaptcha() {
   const [token, setToken] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
   const onToken = useCallback((t: string | null) => setToken(t), []);
@@ -53,6 +53,7 @@ function useSiYaEntro(): boolean {
 
 export function Entrar() {
   const navegar = useNavigate();
+  const [params] = useSearchParams();
   const { refrescarNivel } = useSesion();
   const captcha = useCaptcha();
   const [correo, setCorreo] = useState("");
@@ -82,6 +83,7 @@ export function Entrar() {
         <h1 className="m-0 text-2xl font-semibold">Iniciar sesión</h1>
         <p className="m-0 mt-1 text-sm text-muted">¿Aún no tienes cuenta? <Link to="/registro" className="text-info underline underline-offset-2">Crear cuenta</Link></p>
       </div>
+      {params.get("cuenta") === "eliminada" && <Aviso tipo="info">Tu cuenta y todos tus datos fueron eliminados. Gracias por haber usado FINCAL.</Aviso>}
       <BotonGoogle texto="Continuar con Google" />
       <Separador texto="o con tu correo" />
       <form onSubmit={enviar} className="flex flex-col gap-3.5">
