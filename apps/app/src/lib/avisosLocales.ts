@@ -1,4 +1,4 @@
-import { LocalNotifications } from "@capacitor/local-notifications";
+import { LocalNotifications, type LocalNotificationSchema } from "@capacitor/local-notifications";
 import { addDays, computeSnapshot } from "@fincal/engine";
 import { avisosDelDia } from "@fincal/data";
 import type { Calculo } from "./calculo.ts";
@@ -37,7 +37,7 @@ export async function reprogramar(calculo: Calculo, c: ConfigLocal, ahora = new 
   await cancelarProgramados();
   if (!c.activo || (await LocalNotifications.checkPermissions()).display !== "granted") return 0;
   const tarjetas = new Map(calculo.input.data.cards.map((t) => [t.id, t.name]));
-  const programar = [];
+  const programar: LocalNotificationSchema[] = [];
   for (let k = 0; k < DIAS; k += 1) {
     const dia = addDays(calculo.hoy, k);
     const [y, m, d] = dia.split("-").map(Number) as [number, number, number];
