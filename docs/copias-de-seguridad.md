@@ -22,7 +22,7 @@ a los 30 días. Nadie puede abrir una copia sin **tu llave privada**: ni GitHub 
 
    ```
    openssl pkey -in fincal-copias-privada.pem -pubout -out fincal-copias-publica.pem
-   pbcopy < fincal-copias-publica.pem
+   openssl pkey -pubin -in fincal-copias-publica.pem -outform DER | base64 | tr -d "\n" | pbcopy
    ```
 
    (Te vuelve a pedir la contraseña.) La llave pública ya quedó copiada: no es secreta.
@@ -30,7 +30,7 @@ a los 30 días. Nadie puede abrir una copia sin **tu llave privada**: ni GitHub 
 4. En GitHub: tu repositorio **FINCAL** → **Settings** → **Secrets and variables** → **Actions** →
    pestaña **Variables** → **New repository variable**:
    - **Name:** `COPIAS_LLAVE_PUBLICA`
-   - **Value:** pega (Cmd + V). Empieza con `-----BEGIN PUBLIC KEY-----`.
+   - **Value:** pega (Cmd + V). Es una sola línea larga de letras y números (empieza con `MIIC`).
    - **Add variable**.
 
 5. **Guarda bien `fincal-copias-privada.pem`** (está en tu carpeta Documentos): una copia en tu
