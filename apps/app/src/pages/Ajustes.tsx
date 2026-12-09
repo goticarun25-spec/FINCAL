@@ -17,6 +17,7 @@ import { zipDeDatos } from "../lib/exportar.ts";
 import { EliminarCuenta } from "../components/EliminarCuenta.tsx";
 import { Notificaciones } from "../components/Notificaciones.tsx";
 import { esNativa } from "../lib/nativo.ts";
+import { ReportarProblema } from "../components/ReportarProblema.tsx";
 import { biometriaDisponible, bloqueoActivo, guardarBloqueo, verificar } from "../lib/bloqueo.ts";
 
 const OPCIONES: { valor: Tema; nombre: string; ayuda: string; vista: [string, string] }[] = [
@@ -166,6 +167,7 @@ export function Ajustes() {
       <Notificaciones />
       {esNativa() && <SeguridadTelefono />}
       <Privacidad />
+      <Ayuda />
     </Pagina>
   );
 }
@@ -216,6 +218,51 @@ function Privacidad() {
         </button>
       </div>
       {eliminar && <EliminarCuenta onCerrar={() => setEliminar(false)} />}
+    </section>
+  );
+}
+
+const PREGUNTAS: [string, string][] = [
+  ["¿Mis datos están seguros?", "Cada persona solo puede ver sus propios datos. Viajan cifrados y se guardan cifrados en Supabase y en tu dispositivo. FINCAL nunca pide números de tarjeta ni claves bancarias."],
+  ["¿Funciona sin internet?", "Sí. Lo que registras se guarda en tu dispositivo y se sincroniza cuando vuelve la conexión."],
+  ["¿Puedo usarlo en varios dispositivos?", "Sí. Inicia sesión con la misma cuenta en el celular y en la computadora; los datos se sincronizan solos."],
+  ["Uso una computadora compartida", "Cierra sesión al terminar (Ajustes → Seguridad y cuenta). Así tus datos se borran de esa computadora."],
+  ["¿Cómo borro todo?", "En Ajustes → Privacidad → Eliminar mi cuenta. Se borran tu cuenta y todos tus datos."],
+];
+
+/** Ajustes → Ayuda: preguntas frecuentes y «Reportar un problema» (fase 10.6). */
+function Ayuda() {
+  const { demo } = useFuente();
+  const [abierta, setAbierta] = useState(false);
+  const [numero, setNumero] = useState<number | null>(null);
+  return (
+    <section aria-labelledby="ayuda" className="rise flex max-w-xl flex-col gap-3">
+      <h2 id="ayuda" className="m-0 text-base font-semibold">Ayuda</h2>
+      <div className="flex flex-col rounded-card border border-border bg-card px-4 py-1">
+        <h3 className="m-0 pt-3 pb-1 text-[15px] font-semibold">Preguntas frecuentes</h3>
+        {PREGUNTAS.map(([p, r]) => (
+          <details key={p} className="border-t border-border first-of-type:border-t-0">
+            <summary className="flex min-h-12 cursor-pointer items-center text-sm font-medium">{p}</summary>
+            <p className="m-0 pb-3 text-sm text-muted">{r}</p>
+          </details>
+        ))}
+      </div>
+      <div className="flex flex-col gap-2.5 rounded-card border border-border bg-card p-4">
+        <h3 className="m-0 text-[15px] font-semibold">Reportar un problema</h3>
+        <p className="m-0 text-sm text-muted">{demo ? "Inicia sesión con tu cuenta para enviar un reporte." : "¿Algo no funciona o se ve mal? Cuéntanos y lo revisamos."}</p>
+        <button type="button" disabled={demo} onClick={() => { setNumero(null); setAbierta(true); }}
+          className="press flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-control border border-border bg-transparent text-sm font-medium text-text disabled:cursor-not-allowed disabled:opacity-50">
+          <Icon name="info" size={16} />Reportar un problema
+        </button>
+        <p role="status" className="m-0 flex items-center gap-2 text-[13px] empty:hidden">
+          {numero !== null && <><Icon name="check" size={16} className="shrink-0 text-income" />Gracias. Recibimos tu reporte n.º {numero}.</>}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-x-5">
+        <Link to="/terminos" className="flex min-h-11 items-center text-sm text-info underline underline-offset-2">Términos de uso</Link>
+        <Link to="/privacidad" className="flex min-h-11 items-center text-sm text-info underline underline-offset-2">Política de privacidad</Link>
+      </div>
+      {abierta && <ReportarProblema onCerrar={() => setAbierta(false)} onEnviado={(n) => { setAbierta(false); setNumero(n); }} />}
     </section>
   );
 }

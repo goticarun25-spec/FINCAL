@@ -115,3 +115,27 @@ test("seguridad: sin sesión no se lee nada y una persona no ve los datos de otr
   expect(canje.status()).toBe(400);
   expect((await admin.auth.admin.getUserById(uid)).data.user).not.toBeNull();
 });
+
+test("reportar un problema: llega al servidor sin montos y solo lo lee el responsable", async ({ page }) => {
+  const correo = correoNuevo("reporte");
+  await registrar(page, correo);
+  const userId = await confirmar(correo);
+  await entrar(page, correo);
+  await bienvenida(page);
+  await gasto(page, "1234.56", "Compra secreta");
+  await page.goto("/ajustes");
+  await page.getByRole("region", { name: "Ayuda" }).getByRole("button", { name: "Reportar un problema" }).click();
+  const hoja = page.getByRole("dialog", { name: "Reportar un problema" });
+  await hoja.getByLabel("¿Qué pasó?").fill("Prueba integral del reporte");
+  await hoja.getByRole("button", { name: "Enviar" }).click();
+  await expect(page.getByText(/Gracias\. Recibimos tu reporte n\.º \d+\./)).toBeVisible();
+
+  const { data, error } = await admin.from("problem_reports").select("texto, tecnico").eq("user_id", userId);
+  expect(error).toBeNull();
+  expect(data).toHaveLength(1);
+  expect(data![0]!.texto).toBe("Prueba integral del reporte");
+  const tecnico = JSON.stringify(data![0]!.tecnico);
+  expect(tecnico).not.toContain("1234");
+  expect(tecnico).not.toContain("Compra secreta");
+  expect(tecnico).not.toContain(correo);
+});

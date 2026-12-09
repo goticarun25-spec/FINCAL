@@ -1,6 +1,7 @@
 import { AppNativa } from "./pages/AppNativa.tsx";
 import { escucharVuelta } from "./lib/sesionNativa.ts";
 import { esNativa } from "./lib/nativo.ts";
+import { vigilarErrores } from "./lib/reporte.ts";
 import { registrarServiceWorker } from "./lib/actualizacion.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -16,7 +17,8 @@ import { FormularioProvider } from "./lib/formulario.tsx";
 import { Inicio } from "./pages/Inicio.tsx";
 import { Bienvenida } from "./pages/Bienvenida.tsx";
 import { Ajustes } from "./pages/Ajustes.tsx";
-import { Entrar, Legal, NuevaContrasena, Recuperar, Registro, SegundoFactor, Verificar } from "./pages/Cuenta.tsx";
+import { Legal } from "./pages/Legal.tsx";
+import { Entrar, NuevaContrasena, Recuperar, Registro, SegundoFactor, Verificar } from "./pages/Cuenta.tsx";
 import { Calendario } from "./pages/Calendario.tsx";
 import { AbrirNuevoMovimiento, NoEncontrada } from "./pages/Secciones.tsx";
 import { Analisis } from "./pages/Analisis.tsx";
@@ -30,6 +32,8 @@ import { PreguntaProvider } from "./lib/pregunta.tsx";
 import { EleccionProvider } from "./lib/eleccion.tsx";
 import { Movimientos } from "./pages/Movimientos.tsx";
 
+// Fase 10.6: los últimos errores se pueden adjuntar a «Reportar un problema».
+vigilarErrores();
 // E29: la app se guarda para abrir sin conexión (solo en la versión compilada).
 // En Android e iOS la app ya está en el teléfono: no hace falta.
 if (import.meta.env.PROD && !esNativa()) registrarServiceWorker();

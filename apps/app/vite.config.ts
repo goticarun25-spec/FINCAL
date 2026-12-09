@@ -89,5 +89,7 @@ function politicaDeSeguridad(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), serviceWorker(), politicaDeSeguridad()],
   build: { target: "es2022", sourcemap: true },
+  // Versión de la app para «Reportar un problema»: el commit que se compiló (Cloudflare o GitHub).
+  define: { __FINCAL_VERSION__: JSON.stringify((process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA ?? "local").slice(0, 7)) },
   server: { port: 5173 },
 });
