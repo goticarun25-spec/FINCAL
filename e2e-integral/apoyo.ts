@@ -12,9 +12,14 @@ export async function registrar(page: Page, correo: string): Promise<void> {
   await page.getByLabel("Correo", { exact: true }).fill(correo);
   await page.getByLabel("Contraseña", { exact: true }).fill(CLAVE);
   await page.getByRole("checkbox").check();
-  // La llave de prueba de Turnstile aprueba sola en unos segundos.
-  await page.getByRole("button", { name: "Crear cuenta" }).click();
-  await expect(page).toHaveURL(/\/verificar/, { timeout: 30_000 });
+  // La llave de prueba de Turnstile aprueba sola en unos segundos; si aún no, la app lo avisa y se
+  // vuelve a intentar.
+  for (let intento = 0; intento < 6 && !/\/verificar/.test(page.url()); intento += 1) {
+    await page.getByRole("button", { name: "Crear cuenta" }).click();
+    await page.waitForURL(/\/verificar/, { timeout: 5_000 }).catch(() => undefined);
+  }
+  const avisos = await page.getByRole("alert").allInnerTexts();
+  expect(page.url(), `Avisos en el registro: ${avisos.join(" | ")}`).toMatch(/\/verificar/);
 }
 
 /** Confirma el correo como si la persona hubiera tocado el enlace (con la API de administración local). */
@@ -30,8 +35,12 @@ export async function entrar(page: Page, correo: string): Promise<void> {
   await page.goto("/login");
   await page.getByLabel("Correo", { exact: true }).fill(correo);
   await page.getByLabel("Contraseña", { exact: true }).fill(CLAVE);
-  await page.getByRole("button", { name: "Iniciar sesión" }).click();
-  await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
+  for (let intento = 0; intento < 6 && /\/login/.test(page.url()); intento += 1) {
+    await page.getByRole("button", { name: "Iniciar sesión" }).click();
+    await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 5_000 }).catch(() => undefined);
+  }
+  const avisos = await page.getByRole("alert").allInnerTexts();
+  expect(page.url(), `Avisos al entrar: ${avisos.join(" | ")}`).not.toMatch(/\/login/);
 }
 
 /** Bienvenida mínima: soles, una cuenta con S/ 1,000, sin tarjetas, sin fijos, reserva sugerida. */
