@@ -1,4 +1,4 @@
-import { addDays, analysisScope, analysisTotals, endOfMonth, monthlySeries, realBalance, scopedLedger, type AnalysisTotals, type CivilDate, type CurrencyCode, type LedgerData, type MonthTotals } from "@fincal/engine";
+import { addDays, analysisScope, analysisTotals, committedRatio, endOfMonth, estimatedSavings, monthlySeries, realBalance, scopedLedger, virtualOccurrences, type AnalysisTotals, type CivilDate, type CurrencyCode, type CommittedRatio, type LedgerData, type MonthTotals } from "@fincal/engine";
 import type { Calculo } from "./calculo.ts";
 
 /** Periodos rápidos de Análisis (E26: este mes al abrir). */
@@ -77,6 +77,8 @@ export interface ResultadoAnalisis {
   readonly filas: readonly FilaAnalisis[];
   readonly totales: AnalysisTotals;
   readonly ledger: LedgerData;
+  /** El libro con el filtro de cuentas pero sin el de categorías (para los indicadores). */
+  readonly base: LedgerData;
 }
 
 /**
@@ -111,7 +113,7 @@ export function analizar(calculo: Calculo, categoriaDe: ReadonlyMap<string, stri
     });
   }
   filas.sort((a, b) => b.fecha.localeCompare(a.fecha));
-  return { filas, totales, ledger };
+  return { filas, totales, ledger, base };
 }
 
 /** Parámetros de dirección compartidos por Análisis y Movimientos. */
@@ -207,4 +209,64 @@ export function saldoDelPeriodo(calculo: Calculo, r: ResultadoAnalisis, f: Filtr
   for (let i = 0; i <= dias; i += paso) { const d = addDays(inicio, i); puntos.push({ fecha: d, valor: valor(d) }); }
   if (puntos.at(-1)?.fecha !== fin) puntos.push({ fecha: fin, valor: valor(fin) });
   return puntos;
+}
+
+// ---------------------------------------------------------------------------
+// Indicadores (paso 8.3)
+// ---------------------------------------------------------------------------
+
+export interface GastoInusual { readonly fila: FilaAnalisis; readonly umbral: bigint }
+
+export interface Indicadores {
+  /** % comprometido: gastos recurrentes ÷ ingresos recurrentes del periodo (sin filtro de categorías). */
+  readonly comprometido: CommittedRatio;
+  readonly ahorro: bigint;
+  /** Ahorro al cierre contando lo confirmado y pendiente; solo si el periodo incluye hoy. */
+  readonly ahorroEstimado: bigint | null;
+  readonly inusuales: readonly GastoInusual[];
+}
+
+/** Mínimo de gastos previos de una categoría para poder decir que uno es «fuera de lo común». */
+export const MUESTRA_MINIMA = 5;
+
+/** Percentil 90 por rango más cercano (sin interpolar: el umbral es un gasto que existió). */
+export function percentil90(montos: readonly bigint[]): bigint {
+  const orden = [...montos].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return orden[Math.max(0, Math.ceil(0.9 * orden.length) - 1)]!;
+}
+
+/**
+ * Gastos fuera de lo común: no recurrentes y por encima del percentil 90 de los gastos no
+ * recurrentes de su categoría en los 12 meses que terminan con el periodo. Hacen falta al menos
+ * MUESTRA_MINIMA gastos en esa categoría; con menos no hay con qué comparar.
+ */
+export function gastosInusuales(calculo: Calculo, categoriaDe: ReadonlyMap<string, string | null>, r: ResultadoAnalisis, f: FiltroAnalisis): GastoInusual[] {
+  const historia = analizar(calculo, categoriaDe, { ...f, desde: mesesAtras(f.hasta, 11), cuentas: f.cuentas, categorias: f.categorias });
+  const porCategoria = new Map<string, bigint[]>();
+  for (const h of historia.filas) {
+    if (h.tipo !== "gasto" || h.recurrente || !h.categoria) continue;
+    porCategoria.set(h.categoria, [...(porCategoria.get(h.categoria) ?? []), h.monto]);
+  }
+  const umbrales = new Map([...porCategoria].filter(([, v]) => v.length >= MUESTRA_MINIMA).map(([k, v]) => [k, percentil90(v)]));
+  return r.filas.filter((x) => x.tipo === "gasto" && !x.recurrente && x.categoria && umbrales.has(x.categoria) && x.monto > umbrales.get(x.categoria)!)
+    .map((fila) => ({ fila, umbral: umbrales.get(fila.categoria!)! }))
+    .sort((a, b) => (a.fila.monto > b.fila.monto ? -1 : a.fila.monto < b.fila.monto ? 1 : 0));
+}
+
+export function indicadores(calculo: Calculo, categoriaDe: ReadonlyMap<string, string | null>, r: ResultadoAnalisis, f: FiltroAnalisis): Indicadores {
+  const data = calculo.input.data;
+  const enCurso = f.desde <= calculo.hoy && calculo.hoy <= f.hasta;
+  // Las ocurrencias recurrentes que aún no se guardaron también son gastos e ingresos fijos.
+  const cuentas = new Set(r.base.accounts.map((a) => a.id));
+  const virtuales = virtualOccurrences({ templates: data.recurring ?? [], stored: data.movements, today: calculo.hoy, until: f.hasta }).movements
+    .filter((m) => m.source !== "account" || cuentas.has(m.accountId ?? ""));
+  const conFijos: LedgerData = { ...r.base, movements: [...r.base.movements, ...virtuales] };
+  return {
+    comprometido: committedRatio({ ledger: conFijos, currency: f.moneda, from: f.desde, to: f.hasta }),
+    ahorro: r.totales.income - r.totales.expenses,
+    ahorroEstimado: enCurso && !f.categorias
+      ? estimatedSavings({ ledger: conFijos, plans: data.plans, cards: data.cards, currency: f.moneda, today: calculo.hoy, from: f.desde, to: f.hasta }).savings
+      : null,
+    inusuales: gastosInusuales(calculo, categoriaDe, r, f),
+  };
 }

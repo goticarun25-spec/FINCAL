@@ -7,8 +7,8 @@ import { Hoja } from "../components/Hoja.tsx";
 import { Segmentado } from "../components/Formulario.tsx";
 import { useCalculo, useFuente } from "../lib/calculo.ts";
 import { categorias } from "../lib/categorias.ts";
-import { aParametros, analizar, barrasPorMes, deParametros, gastosPorCategoria, interesesPorOrigen, periodoAnterior, PERIODOS, rangoDe, saldoDelPeriodo, type FiltroAnalisis, type PeriodoRapido } from "../lib/analisis.ts";
-import { BarrasPorMes, GastosPorCategoria, InteresesYComisiones, SaldoDelPeriodo } from "../components/GraficosAnalisis.tsx";
+import { aParametros, analizar, barrasPorMes, deParametros, gastosPorCategoria, indicadores, interesesPorOrigen, periodoAnterior, PERIODOS, rangoDe, saldoDelPeriodo, type FiltroAnalisis, type PeriodoRapido } from "../lib/analisis.ts";
+import { BarrasPorMes, GastosPorCategoria, InteresesYComisiones, SaldoDelPeriodo, TarjetaIndicadores } from "../components/GraficosAnalisis.tsx";
 import { dinero, fecha } from "../lib/formato.ts";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -69,6 +69,7 @@ export function Analisis() {
       porCategoria: gastosPorCategoria(resultado.filas, anterior.filas),
       saldo: filtro.categorias ? [] : saldoDelPeriodo(calculo, resultado, filtro),
       intereses: interesesPorOrigen(resultado.filas),
+      indicadores: indicadores(calculo, categoriaDe, resultado, filtro),
     };
   }, [resultado, anterior, clave]);
   const infoCats = useMemo(() => new Map(cats.map((c) => [c.id, { nombre: c.nombre, color: c.color }])), [cats]);
@@ -141,7 +142,10 @@ export function Analisis() {
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start">
         <SaldoDelPeriodo puntos={graficos.saldo} moneda={m} />
-        <InteresesYComisiones datos={graficos.intereses} moneda={m} periodo={nombrePeriodo(filtro.desde, filtro.hasta)} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <TarjetaIndicadores datos={graficos.indicadores} ingresos={t.income} gastos={t.expenses} moneda={m} nombres={calculo.nombres} cats={infoCats} />
+          <InteresesYComisiones datos={graficos.intereses} moneda={m} periodo={nombrePeriodo(filtro.desde, filtro.hasta)} />
+        </div>
       </div>
 
       {verCategorias && (

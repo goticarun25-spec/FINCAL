@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import type { CivilDate, CurrencyCode, MonthTotals } from "@fincal/engine";
-import { aParametros, CARGOS, OTRAS, paraDona, SIN_CATEGORIA, type FiltroAnalisis, type PorCategoria } from "../lib/analisis.ts";
+import { aParametros, CARGOS, MUESTRA_MINIMA, OTRAS, paraDona, SIN_CATEGORIA, type FiltroAnalisis, type Indicadores, type PorCategoria } from "../lib/analisis.ts";
 import { dinero, fecha } from "../lib/formato.ts";
 
 const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -217,6 +217,51 @@ export function InteresesYComisiones({ datos, moneda, periodo }: { datos: { tarj
     <TarjetaGrafico id="g-intereses" titulo="Intereses y comisiones" tabla={false}>
       <div className="num flex justify-between gap-2 text-sm"><span className="text-muted">Pagados en {periodo}</span><strong>{dinero(datos.total, moneda)}</strong></div>
       <p className="m-0 text-xs text-muted">{datos.total === 0n ? "No pagaste intereses ni comisiones en este periodo." : `${partes.filter(([, v]) => v > 0n).map(([t, v]) => `${t} ${dinero(v, moneda)}`).join(" · ")}. Ya están dentro de los gastos.`}</p>
+    </TarjetaGrafico>
+  );
+}
+
+function Indicador({ titulo, valor, children }: { titulo: string; valor: string; children: React.ReactNode }) {
+  return (
+    <div className="num flex flex-col gap-0.5 border-t border-border py-2.5 first:border-t-0 first:pt-0">
+      <div className="flex justify-between gap-2 text-sm"><span>{titulo}</span><strong className="font-semibold">{valor}</strong></div>
+      <div className="text-xs text-muted">{children}</div>
+    </div>
+  );
+}
+
+/** Indicadores del periodo (paso 8.3). */
+export function TarjetaIndicadores({ datos, ingresos, gastos, moneda, nombres, cats }: {
+  datos: Indicadores; ingresos: bigint; gastos: bigint; moneda: CurrencyCode; nombres: ReadonlyMap<string, string>; cats: ReadonlyMap<string, InfoCategoria>;
+}) {
+  const c = datos.comprometido;
+  const inus = datos.inusuales;
+  const totalInus = inus.reduce((s, x) => s + x.fila.monto, 0n);
+  return (
+    <TarjetaGrafico id="g-indicadores" titulo="Indicadores" tabla={false}>
+      <div className="flex flex-col">
+        <Indicador titulo="Comprometido en gastos fijos" valor={c.kind === "ratio" ? `${(Number(c.basisPoints) / 100).toFixed(1)} %` : "—"}>
+          {c.kind === "ratio"
+            ? `${dinero(c.recurringExpenses, moneda)} de gastos fijos ÷ ${dinero(c.recurringIncome, moneda)} de ingresos fijos del periodo (lo recurrente, pagado o por pagar).`
+            : `Sin ingresos fijos en el periodo no se puede calcular. Gastos fijos: ${dinero(c.recurringExpenses, moneda)}.`}
+        </Indicador>
+        <Indicador titulo="Ahorro del periodo" valor={dinero(datos.ahorro, moneda)}>
+          {dinero(ingresos, moneda)} de ingresos − {dinero(gastos, moneda)} de gastos.
+          {datos.ahorroEstimado !== null && ` Al cierre, con lo confirmado que falta: ${dinero(datos.ahorroEstimado, moneda)}.`}
+        </Indicador>
+        <Indicador titulo="Gastos fuera de lo común" valor={inus.length === 0 ? "Ninguno" : `${inus.length} · ${dinero(totalInus, moneda)}`}>
+          {inus.length === 0
+            ? `No recurrentes y más altos que el 90 % de su categoría en el último año. Hacen falta al menos ${MUESTRA_MINIMA} gastos en una categoría para comparar.`
+            : <>
+                No recurrentes y más altos que el 90 % de su categoría en el último año:
+                <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0">
+                  {inus.map((x) => (
+                    <li key={x.fila.id}>{nombres.get(x.fila.id) || infoCategoria(x.fila.categoria!, cats).nombre} {dinero(x.fila.monto, moneda)} ({fecha(x.fila.fecha)}) · lo usual en {infoCategoria(x.fila.categoria!, cats).nombre} llega a {dinero(x.umbral, moneda)}</li>
+                  ))}
+                </ul>
+              </>}
+        </Indicador>
+      </div>
     </TarjetaGrafico>
   );
 }

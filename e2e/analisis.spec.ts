@@ -71,3 +71,18 @@ for (const t of ["oscuro", "claro"] as const) {
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   });
 }
+
+test("indicadores: comprometido con lo fijo, ahorro con estimado al cierre y gastos fuera de lo común", async ({ page }) => {
+  await abrirDemo(page);
+  await irA(page, "Análisis");
+  const ind = page.getByRole("region", { name: "Indicadores" });
+  // Gastos fijos de diciembre: alquiler 1,500 + seguro 450 + luz 180 + cuota 270 = 2,400; sueldo 5,200.
+  await expect(ind).toContainText(patron("Comprometido en gastos fijos46.2 %S/ 2,400 de gastos fijos ÷ S/ 5,200"));
+  await expect(ind).toContainText(patron("Ahorro del periodo−S/ 230"));
+  await expect(ind).toContainText(patron("Al cierre, con lo confirmado que falta: S/ 2,570"));
+  await expect(ind).toContainText("Gastos fuera de lo comúnNinguno");
+  // Noviembre no tiene ingresos fijos: no se divide.
+  await page.getByRole("button", { name: "Mes anterior" }).click();
+  await expect(ind).toContainText("Sin ingresos fijos en el periodo no se puede calcular");
+  await expect(ind).not.toContainText("Al cierre");
+});
