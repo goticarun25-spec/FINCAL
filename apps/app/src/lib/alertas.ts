@@ -63,7 +63,7 @@ export function alertasDe(calculo: Calculo, moneda?: CurrencyCode): AlertaVista[
         break;
       case "shortfall": {
         const fin = base.available.horizon.reason === "next-primary-income" ? ` antes de tu ${sueldo} del ${fecha(addDays(base.available.horizon.end, 1))}` : "";
-        v = { titulo: `Te faltan ${$(a.amount)} para lo que vence${fin}`, detalle: `Puedes gastar hoy: ${$(base.available.available)}.`, accion: { texto: "Ver Inicio", ruta: "/" } };
+        v = { titulo: `Te faltan ${$(a.amount)} para lo que vence${fin}`, detalle: `Puedes gastar hoy: ${$(base.available.available)}.`, accion: { texto: "¿De dónde sale?", ruta: "/?desglose=1" } };
         break;
       }
       case "primary-income-missing":

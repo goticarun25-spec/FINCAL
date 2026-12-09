@@ -1,4 +1,6 @@
-import { Link, Navigate } from "react-router";
+import { useState } from "react";
+import { Link, Navigate, useSearchParams } from "react-router";
+import { Desglose } from "../components/Desglose.tsx";
 import { addDays, endOfMonth, type CurrencyCode } from "@fincal/engine";
 import { Cabecera } from "../components/Cabecera.tsx";
 import { Icon } from "../components/Icon.tsx";
@@ -54,6 +56,10 @@ export function Inicio() {
   const calculo = useCalculo();
   const tarjetas = useTarjetas();
   const prestamos = usePrestamos();
+  // «¿De dónde sale?» también se abre desde una alerta (/?desglose=1).
+  const [params, setParams] = useSearchParams();
+  const [desglose, setDesglose] = useState(params.get("desglose") === "1");
+  const cerrarDesglose = () => { setDesglose(false); if (params.has("desglose")) setParams({}, { replace: true }); };
 
   if (!demo && listo && sincronizadoAlgunaVez && calculo && !calculo.input.onboardingDone) return <Navigate to="/bienvenida" replace />;
 
@@ -137,6 +143,10 @@ export function Inicio() {
           ) : (
             <p className="m-0 flex items-center gap-1.5 text-sm text-[#a9c2b6]"><Icon name="check" size={14} strokeWidth={2.4} className="text-[#36d996]" />Sin días de riesgo en los próximos 30 días</p>
           )}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button type="button" onClick={() => setDesglose(true)}
+              className={`press min-h-11 cursor-pointer rounded-control border bg-transparent text-sm font-medium ${enRiesgo ? "border-[#e8b44c]/35 text-[#F6EBD5]" : "border-white/15 text-[#f1f5f2]"}`}>¿De dónde sale?</button>
+          </div>
         </section>
       )}
 
@@ -224,6 +234,7 @@ export function Inicio() {
           })}
         </div>
       )}
+      {desglose && calculo && <Desglose calculo={calculo} moneda={moneda} onCerrar={cerrarDesglose} />}
     </Pagina>
   );
 }
