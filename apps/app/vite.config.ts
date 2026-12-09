@@ -36,7 +36,7 @@ function serviceWorker(): Plugin {
       const delBuild = Object.values(bundle)
         .filter((b) => !b.fileName.endsWith(".map"))
         .map((b) => "/" + b.fileName);
-      const archivos = ["/index.html", ...archivosPublicos(publico), ...delBuild.filter((f) => f !== "/index.html")].sort();
+      const archivos = ["/", ...archivosPublicos(publico), ...delBuild.filter((f) => f !== "/index.html")].sort();
       const huella = createHash("sha256");
       for (const b of Object.values(bundle)) huella.update(b.fileName).update(b.type === "chunk" ? b.code : typeof b.source === "string" ? b.source : Buffer.from(b.source));
       for (const f of archivosPublicos(publico)) huella.update(f).update(readFileSync(join(publico, f)));

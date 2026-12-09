@@ -5,7 +5,7 @@ import { abrirDemo } from "./apoyo.ts";
 test("el service worker guarda la app completa, sin mapas de código ni archivos de servidor", async ({ request }) => {
   const sw = await (await request.get("/sw.js")).text();
   const lista = JSON.parse(sw.slice(sw.indexOf("const ARCHIVOS = ") + 17, sw.indexOf(";\nconst CACHE"))) as string[];
-  expect(lista).toEqual(expect.arrayContaining(["/index.html", "/manifest.webmanifest", "/fuentes/inter-regular.woff", "/iconos/icono-192.png"]));
+  expect(lista).toEqual(expect.arrayContaining(["/", "/manifest.webmanifest", "/fuentes/inter-regular.woff", "/iconos/icono-192.png"]));
   expect(lista.some((f) => /^\/assets\/.+\.js$/.test(f))).toBe(true);
   expect(lista.some((f) => /^\/assets\/.+\.css$/.test(f))).toBe(true);
   expect(lista.filter((f) => f.endsWith(".map") || f.endsWith("_headers") || f.endsWith(".txt"))).toEqual([]);
@@ -23,7 +23,8 @@ test("sin conexión: avisa, y la app vuelve a abrir y navega sin red", async ({ 
 
   // Recargar sin red: la abre el service worker, con su letra propia (sin Google Fonts).
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const texto = async () => `${page.url()} → ${(await page.locator("body").innerText()).slice(0, 400)}`;
+  await expect(page.getByRole("heading", { level: 1 }), await page.waitForTimeout(1500).then(texto)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sin conexión." })).toBeVisible();
   expect(await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('600 16px "Inter"'); })).toBe(true);
   await page.goto("/calendario");

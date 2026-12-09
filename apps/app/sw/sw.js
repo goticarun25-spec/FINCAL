@@ -30,8 +30,9 @@ self.addEventListener("fetch", (evento) => {
   const url = new URL(pedido.url);
   if (url.origin !== self.location.origin) return;
   if (pedido.mode === "navigate") {
-    // Cualquier pantalla de la app es index.html (la resuelve React Router).
-    evento.respondWith((async () => (await caches.match("/index.html", { cacheName: CACHE })) ?? fetch(pedido))());
+    // Cualquier pantalla de la app es la misma página (la resuelve React Router). Se guarda como «/»:
+    // Cloudflare redirige /index.html a /, y una respuesta redirigida no sirve para navegar.
+    evento.respondWith((async () => (await caches.match("/", { cacheName: CACHE })) ?? fetch(pedido))());
     return;
   }
   evento.respondWith((async () => {
