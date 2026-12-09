@@ -1,5 +1,5 @@
 import { Link, Navigate } from "react-router";
-import { addDays, type CurrencyCode } from "@fincal/engine";
+import { addDays, endOfMonth, type CurrencyCode } from "@fincal/engine";
 import { Cabecera } from "../components/Cabecera.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { Pagina } from "../components/Pagina.tsx";
@@ -8,8 +8,35 @@ import { useDatos } from "../lib/datos.tsx";
 import { useTarjetas } from "../lib/tarjetas.ts";
 import { usePrestamos } from "../lib/prestamos.ts";
 import { dinero, fecha } from "../lib/formato.ts";
+import { alertasDe, type AlertaVista } from "../lib/alertas.ts";
 
 const hoyTexto = new Intl.DateTimeFormat("es-PE", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
+
+const COLOR_ALERTA = { critical: "border-l-expense text-expense", warning: "border-l-warning text-warning", info: "border-l-info text-info" } as const;
+const ETIQUETA_ALERTA = { critical: "Urgente", warning: "Atención", info: "Aviso" } as const;
+
+export function TarjetaAlerta({ a, children }: { a: AlertaVista; children?: React.ReactNode }) {
+  return (
+    <article className={`num flex flex-col gap-2 rounded-card border border-l-[3px] border-border bg-card px-3.5 py-3 ${COLOR_ALERTA[a.gravedad].split(" ")[0]}`}>
+      <div className="flex flex-col">
+        <span className={`text-xs font-semibold ${COLOR_ALERTA[a.gravedad].split(" ")[1]}`}>{ETIQUETA_ALERTA[a.gravedad]}</span>
+        <h3 className="m-0 text-sm font-semibold">{a.titulo}</h3>
+        <p className="m-0 mt-0.5 text-xs text-muted">{a.detalle}</p>
+      </div>
+      <div className="flex justify-end gap-1">
+        {children}
+        <Link to={a.accion.ruta} className="press flex min-h-11 items-center rounded-control border border-border px-3.5 text-[13px] font-medium text-text hover:border-border-strong">{a.accion.texto}</Link>
+      </div>
+    </article>
+  );
+}
+
+/** Una cifra del resumen del mes (sección «Inicio» de la especificación). */
+function Cifra({ titulo, valor, sub, color = "", cursiva = false, ruta }: { titulo: string; valor: string; sub: string; color?: string; cursiva?: boolean; ruta?: string }) {
+  const clase = "num flex min-w-0 flex-col gap-0.5 rounded-card border border-border bg-card px-3.5 py-3 text-text";
+  const cuerpo = <><span className="text-xs text-muted">{titulo}</span><span className={`text-xl font-semibold ${color} ${cursiva ? "italic" : ""}`}>{valor}</span><span className="text-xs text-muted">{sub}</span></>;
+  return ruta ? <Link to={ruta} className={`press ${clase} hover:border-border-strong`}>{cuerpo}</Link> : <div className={clase}>{cuerpo}</div>;
+}
 
 function Vacio() {
   return (
@@ -52,6 +79,16 @@ export function Inicio() {
   const nombrePrincipal = reglaPrincipal ? calculo?.nombres.get(reglaPrincipal) : undefined;
   const prestado = base?.borrowedInAvailable ?? 0n;
 
+  // Resumen del mes: lo realizado y lo que falta hasta fin de mes.
+  const finMes = calculo ? endOfMonth(calculo.hoy) : "";
+  const delMes = (tipo: "obligation" | "income") => (base?.flows ?? []).filter((f) => f.kind === tipo && f.effectiveDate <= finMes);
+  const porCobrar = delMes("income");
+  const porPagar = delMes("obligation").reduce((s, f) => s + f.amount, 0n);
+  const nCuentas = calculo?.input.data.accounts.filter((c) => c.currency === moneda && c.status !== "archived" && c.includeInAvailable).length ?? 0;
+  // La parte de tarjetas del comprometido lleva otro tono en la barra (sección «Cambios en Inicio»).
+  const tarjetasEnBarra = deTarjetas + (a?.undatedDebt ?? 0n);
+  const alertas = calculo ? alertasDe(calculo, moneda).filter((x) => !x.clave.startsWith("shortfall:")) : [];
+
   return (
     <Pagina>
       <Cabecera titulo="Hola" subtitulo={hoyTexto.charAt(0).toUpperCase() + hoyTexto.slice(1)} />
@@ -77,20 +114,19 @@ export function Inicio() {
             </div>
           </div>
           {a.usable > 0n && (
-            <div role="img" aria-label={`Disponible ${dinero(a.available, moneda)}, comprometido ${dinero(a.committed, moneda)}, reserva ${dinero(a.reserve, moneda)}`}
+            <div role="img" aria-label={`Disponible ${dinero(a.available, moneda)}, pagos apartados ${dinero(a.committed + a.undatedDebt, moneda)}${tarjetasEnBarra > 0n ? ` (${dinero(tarjetasEnBarra, moneda)} de tarjetas)` : ""}, reserva ${dinero(a.reserve, moneda)}`}
               className="flex h-2.5 gap-[3px] overflow-hidden rounded-full">
               {a.available > 0n && <div className="bg-[#36d996]" style={{ flex: Number(a.available) }} />}
-              {a.committed > 0n && <div className="bg-[#e8b44c]" style={{ flex: Number(a.committed) }} />}
+              {a.committed + a.undatedDebt - tarjetasEnBarra > 0n && <div className="bg-[#e8b44c]" style={{ flex: Number(a.committed + a.undatedDebt - tarjetasEnBarra) }} />}
+              {tarjetasEnBarra > 0n && <div className="bg-[#b9832a]" style={{ flex: Number(tarjetasEnBarra) }} />}
               {a.reserve > 0n && <div className="bg-[#4a5650]" style={{ flex: Number(a.reserve) }} />}
             </div>
           )}
-          <dl className="num m-0 grid grid-cols-2 gap-4 border-t border-white/10 pt-4 text-sm md:grid-cols-4">
-            <div><dt className="text-xs text-[#a9c2b6]">Saldo real</dt><dd className="m-0 font-medium">{dinero(a.usable, moneda, { centimos: true })}</dd></div>
-            <div><dt className="text-xs text-[#a9c2b6]">− Comprometido</dt><dd className="m-0 font-medium">{dinero(a.committed + a.undatedDebt, moneda, { centimos: true })}</dd>
-              {deTarjetas + a.undatedDebt > 0n && <dd className="m-0 text-xs text-[#a9c2b6]">incluye {dinero(deTarjetas + a.undatedDebt, moneda)} de tarjetas</dd>}</div>
-            <div><dt className="text-xs text-[#a9c2b6]">− Reserva</dt><dd className="m-0 font-medium">{dinero(a.reserve, moneda, { centimos: true })}</dd></div>
-            <div><dt className="text-xs text-[#a9c2b6]">= Disponible</dt><dd className={`m-0 font-semibold ${enRiesgo ? "" : "text-[#36d996]"}`}>{dinero(a.available, moneda, { centimos: true })}</dd></div>
-          </dl>
+          <ul className={`num m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs ${enRiesgo ? "text-[#D9C7A2]" : "text-[#a9c2b6]"}`}>
+            <li className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-[2px] bg-[#36d996]" />Disponible {dinero(a.available, moneda)}</li>
+            <li className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-[2px] bg-[#e8b44c]" />{a.horizon.reason === "next-primary-income" ? "Pagos hasta el sueldo" : "Pagos apartados"} {dinero(a.committed + a.undatedDebt, moneda)}{tarjetasEnBarra > 0n && <> (incluye {dinero(tarjetasEnBarra, moneda)} de tarjetas<span aria-hidden="true" className="ml-1 inline-block size-2 rounded-[2px] bg-[#b9832a]" />)</>}</li>
+            <li className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-[2px] bg-[#4a5650]" />Reserva {dinero(a.reserve, moneda)}</li>
+          </ul>
           {prestado > 0n && (
             <p className="num m-0 text-xs text-[#a9c2b6]">{dinero(prestado, moneda)} de lo que puedes gastar es dinero prestado (un préstamo o efectivo de tarjeta de los últimos 30 días).</p>
           )}
@@ -101,6 +137,24 @@ export function Inicio() {
           ) : (
             <p className="m-0 flex items-center gap-1.5 text-sm text-[#a9c2b6]"><Icon name="check" size={14} strokeWidth={2.4} className="text-[#36d996]" />Sin días de riesgo en los próximos 30 días</p>
           )}
+        </section>
+      )}
+
+      {a && base && (
+        <section aria-label="Resumen del mes" className="rise grid grid-cols-2 gap-2 md:grid-cols-4">
+          <Cifra titulo="Saldo real" valor={dinero(a.usable, moneda)} sub={`en ${nCuentas} ${nCuentas === 1 ? "cuenta" : "cuentas"}`} ruta="/cuentas" />
+          <Cifra titulo="Ingresos del mes" valor={dinero(base.month.totals.income, moneda)} color="text-income"
+            sub={porCobrar.length > 0 ? `${dinero(porCobrar.reduce((s, f) => s + f.amount, 0n), moneda)} por cobrar${porCobrar.length === 1 ? ` el ${fecha(porCobrar[0]!.effectiveDate)}` : ""}` : "nada por cobrar"} />
+          <Cifra titulo="Gastos del mes" valor={dinero(base.month.totals.expenses, moneda)} color="text-expense" sub={porPagar > 0n ? `${dinero(porPagar, moneda)} por pagar` : "nada por pagar"} />
+          <Cifra titulo={`Al ${fecha(finMes)}`} valor={dinero(base.endOfMonthProjection, moneda)} sub="proyectado" cursiva color={base.endOfMonthProjection < 0n ? "text-expense" : ""} />
+        </section>
+      )}
+
+      {alertas.length > 0 && (
+        <section aria-labelledby="alertas-inicio" className="rise flex flex-col gap-2">
+          <h2 id="alertas-inicio" className="m-0 text-base font-semibold">Alertas</h2>
+          <div className="grid gap-2 md:grid-cols-3">{alertas.slice(0, 3).map((x) => <TarjetaAlerta key={x.clave} a={x} />)}</div>
+          {alertas.length > 3 && <p className="m-0 text-xs text-muted">Y {alertas.length - 3} más en los próximos 92 días.</p>}
         </section>
       )}
 
@@ -150,7 +204,10 @@ export function Inicio() {
             const lista = proximos(tipo);
             return (
               <section key={tipo} className="rise rounded-card border border-border bg-card px-3 pt-4 pb-2">
-                <h2 className="m-0 px-2 pb-2 text-base font-semibold">{tipo === "obligation" ? "Próximos pagos" : "Próximos ingresos"}</h2>
+                <div className="flex items-center justify-between px-2">
+                  <h2 className="m-0 text-base font-semibold">{tipo === "obligation" ? "Próximos pagos" : "Próximos ingresos"}</h2>
+                  <Link to="/calendario?vista=agenda" className="flex min-h-11 items-center text-[13px] text-info">Ver todos</Link>
+                </div>
                 {lista.length === 0 ? <p className="m-0 px-2 pb-3 text-sm text-muted">Nada en los próximos 30 días.</p> : (
                   <ul className="m-0 list-none p-0">
                     {lista.map((f) => (

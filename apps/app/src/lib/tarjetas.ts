@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { addDays, canArchiveCard, cardMode, cardSchedule, dayAfter, dayOnOrAfter, type CivilDate, type CurrencyCode } from "@fincal/engine";
-import { engineInput } from "@fincal/data";
-import { hoyDe, useFuente } from "./calculo.ts";
+import { useCalculo, useFuente } from "./calculo.ts";
 import { categorias } from "./categorias.ts";
 
 export interface Cargo {
@@ -63,11 +62,11 @@ export function cierreDe(diaCierre: number | undefined, vence: CivilDate): Civil
 
 /** Tarjetas de crédito con las cifras del motor (R7, R8, R9). */
 export function useTarjetas() {
-  const { fuente, userId, version, demo } = useFuente();
+  const { fuente } = useFuente();
+  const calculo = useCalculo();
   return useMemo(() => {
-    if (!fuente || !userId) return null;
-    const input = engineInput(fuente, userId);
-    const hoy = hoyDe(input, demo);
+    if (!fuente || !calculo) return null;
+    const { input, hoy } = calculo;
     const movs = fuente.list("movements");
     const cats = new Map(categorias(fuente).map((c) => [c.id, c.nombre]));
     const transferencias = fuente.list("transfers").filter((t) => t.status !== "cancelled");
@@ -137,5 +136,5 @@ export function useTarjetas() {
       };
     });
     return { hoy, tarjetas: activas, archivadas: tarjetas.filter((t) => t.archivada), porMoneda, activo: input.cardsEnabled, base: input.options.baseCurrency as CurrencyCode };
-  }, [fuente, userId, version, demo]);
+  }, [fuente, calculo]);
 }

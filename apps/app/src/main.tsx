@@ -6,6 +6,7 @@ import { AppShell } from "./layout/AppShell.tsx";
 import { Protegida } from "./layout/Protegida.tsx";
 import { SesionProvider } from "./lib/auth.tsx";
 import { DatosProvider } from "./lib/datos.tsx";
+import { CalculoProvider } from "./lib/calculo.ts";
 import { AvisoProvider } from "./lib/aviso.tsx";
 import { FormularioProvider } from "./lib/formulario.tsx";
 import { Inicio } from "./pages/Inicio.tsx";
@@ -29,6 +30,7 @@ createRoot(raiz).render(
   <StrictMode>
     <SesionProvider>
       <DatosProvider>
+      <CalculoProvider>
         <AvisoProvider>
         <PreguntaProvider>
         <EleccionProvider>
@@ -63,6 +65,7 @@ createRoot(raiz).render(
         </EleccionProvider>
         </PreguntaProvider>
         </AvisoProvider>
+      </CalculoProvider>
       </DatosProvider>
     </SesionProvider>
   </StrictMode>,

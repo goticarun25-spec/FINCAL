@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { loanSummary, needsLoanReconciliation, occurrences, type CivilDate, type CurrencyCode, type Liability, type LoanSummary } from "@fincal/engine";
-import { engineInput, toTemplate } from "@fincal/data";
-import { hoyDe, useFuente } from "./calculo.ts";
+import { toTemplate } from "@fincal/data";
+import { useCalculo, useFuente } from "./calculo.ts";
 
 /** Una cuota guardada: el grupo de capital (transferencia) + interés + comisión (R16). */
 export interface Cuota {
@@ -36,11 +36,11 @@ export interface PrestamoVista {
 }
 
 export function usePrestamos() {
-  const { fuente, userId, version, demo } = useFuente();
+  const { fuente } = useFuente();
+  const calculo = useCalculo();
   return useMemo(() => {
-    if (!fuente || !userId) return null;
-    const input = engineInput(fuente, userId);
-    const hoy = hoyDe(input, demo);
+    if (!fuente || !calculo) return null;
+    const { input, hoy } = calculo;
     const cuentas = new Map(fuente.list("accounts").map((a) => [a.id, String(a.name ?? "")]));
     const reglas = fuente.list("recurring_rules").filter((r) => typeof r.liability_id === "string" && r.status !== "cancelled");
     const prestamos: PrestamoVista[] = input.data.liabilities.map((l) => {
@@ -95,5 +95,5 @@ export function usePrestamos() {
       intereses: prestamos.filter((p) => p.moneda === m).reduce((s, p) => s + p.resumen.interestPaid + p.resumen.feesPaid + p.resumen.chargesFromReconciliation, 0n),
     }));
     return { hoy, prestamos: activos, cerrados: prestamos.filter((p) => p.cerrado), porMoneda, input };
-  }, [fuente, userId, version, demo]);
+  }, [fuente, calculo]);
 }
