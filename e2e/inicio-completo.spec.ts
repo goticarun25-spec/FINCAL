@@ -28,3 +28,18 @@ test("Inicio: resumen del mes, alertas y enlaces al calendario", async ({ page }
   await expect(page).toHaveURL(/\/calendario\?fecha=2026-12-05/);
   await expect(page.locator('[data-fecha="2026-12-05"][aria-pressed="true"]').first()).toBeVisible();
 });
+
+test("gráfico de saldo: real hasta hoy, proyectado después y tabla accesible", async ({ page }) => {
+  await abrirDemo(page);
+  const g = page.getByRole("region", { name: "Tu saldo" });
+  await expect(g.getByRole("radio", { name: "Mes" })).toHaveAttribute("aria-checked", "true");
+  await expect(g.getByRole("img")).toHaveAttribute("aria-label", /hoy S\/\s*4,250; lo más bajo proyectado S\/\s*1,850 el lun, 14 dic; reserva S\/\s*1,000/);
+  await g.getByRole("button", { name: "Ver como tabla" }).click();
+  const t = g.getByRole("table");
+  await expect(t.getByRole("row", { name: /3 dic \(hoy\)/ })).toContainText(patron("S/ 4,250"));
+  await expect(t.getByRole("row", { name: /sáb, 5 dic/ })).toContainText(patron("S/ 2,300"));
+  await expect(t.getByRole("row", { name: /mar, 15 dic/ })).toContainText(patron("S/ 7,050"));
+  await expect(t.getByRole("row", { name: /2 dic/ })).toContainText("real");
+  await g.getByRole("radio", { name: "3M" }).click();
+  await expect(t.getByRole("row", { name: /mar, 5 ene/ })).toBeVisible();
+});

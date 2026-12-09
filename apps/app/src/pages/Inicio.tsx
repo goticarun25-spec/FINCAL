@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 import { Desglose } from "../components/Desglose.tsx";
+import { GraficoSaldo } from "../components/GraficoSaldo.tsx";
 import { addDays, endOfMonth, type CurrencyCode } from "@fincal/engine";
 import { Cabecera } from "../components/Cabecera.tsx";
 import { Icon } from "../components/Icon.tsx";
@@ -98,6 +99,7 @@ export function Inicio() {
   return (
     <Pagina>
       <Cabecera titulo="Hola" subtitulo={hoyTexto.charAt(0).toUpperCase() + hoyTexto.slice(1)} />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       {!a ? <Vacio /> : (
         <section aria-labelledby="disp"
           className={`rise flex flex-col gap-5 rounded-card border p-6 text-[#f1f5f2] md:p-7 ${enRiesgo
@@ -149,6 +151,9 @@ export function Inicio() {
           </div>
         </section>
       )}
+
+      {a && calculo && <GraficoSaldo calculo={calculo} moneda={moneda} />}
+      </div>
 
       {a && base && (
         <section aria-label="Resumen del mes" className="rise grid grid-cols-2 gap-2 md:grid-cols-4">
