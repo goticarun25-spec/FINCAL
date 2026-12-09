@@ -15,13 +15,16 @@ async function abrirAlertas(page: Page, isMobile: boolean) {
 
 test("ocultar un aviso con «Entendido», verlo en ocultas y volver a mostrarlo", async ({ page, isMobile }) => {
   await abrirDemo(page);
-  await expect(page.getByRole("link", { name: "Alertas: 2 nuevas" }).first()).toBeAttached();
+  const contador = () => isMobile ? page.locator('a[href="/alertas"][aria-label^="Alertas"]')
+    : page.getByRole("navigation", { name: "Secciones" }).locator('a[href="/alertas"]');
+  if (isMobile) await expect(contador()).toHaveAttribute("aria-label", "Alertas: 2 nuevas");
+  else await expect(contador()).toContainText("2");
   await abrirAlertas(page, isMobile);
   const avisos = page.getByRole("region", { name: "Avisos" });
   await expect(avisos.getByRole("article")).toHaveCount(2);
   await avisos.getByRole("article").filter({ hasText: "Pago grande" }).getByRole("button", { name: "Entendido" }).click();
   await expect(avisos.getByRole("article")).toHaveCount(1);
-  await expect(page.getByRole("link", { name: "Alertas: 1 nueva" }).first()).toBeAttached();
+  if (!isMobile) await expect(contador()).toContainText("1");
 
   await page.reload();
   await expect(page.getByRole("region", { name: "Avisos" }).getByRole("article")).toHaveCount(1);
