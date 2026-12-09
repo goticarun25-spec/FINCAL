@@ -123,8 +123,11 @@ export function ActualizarDeuda({ t, hoy, onCerrar }: { t: TarjetaVista; hoy: Ci
   const avisar = useAviso();
   const [texto, setTexto] = useState("");
   const [motivo, setMotivo] = useState("");
+  const [aFavor, setAFavor] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const nueva = /^0+([.,]0*)?$/.test(texto.trim()) ? 0n : leerImporte(texto);
+  const leida = /^0+([.,]0*)?$/.test(texto.trim()) ? 0n : leerImporte(texto);
+  // Saldo a favor (R7): el banco te debe; se guarda como deuda negativa.
+  const nueva = leida === null ? null : aFavor ? -leida : leida;
   const delta = nueva === null ? null : nueva - t.balance;
 
   const guardar = async () => {
@@ -134,7 +137,8 @@ export function ActualizarDeuda({ t, hoy, onCerrar }: { t: TarjetaVista; hoy: Ci
     const id = uuidv7(Date.now());
     await fuente.upsert("balance_adjustments", id, {
       target_kind: "card", card_id: t.id, date: hoy, previous_minor: Number(t.balance), new_minor: Number(nueva), delta_minor: Number(delta),
-      ...(motivo.trim() ? { reason: motivo.trim() } : {}),
+      // La base exige un motivo cuando el saldo nuevo es negativo (saldo a favor).
+      ...(motivo.trim() ? { reason: motivo.trim() } : nueva < 0n ? { reason: "Saldo a favor según el banco" } : {}),
     });
     cambio();
     onCerrar();
@@ -151,7 +155,11 @@ export function ActualizarDeuda({ t, hoy, onCerrar }: { t: TarjetaVista; hoy: Ci
     <Hoja titulo={`Actualizar deuda de ${t.nombre}`} onCerrar={onCerrar}>
       <p className="m-0 text-sm text-muted">Escribe lo que debes hoy según tu banco. FINCAL guarda la diferencia como un ajuste: no es gasto ni pago.</p>
       <div className="num flex justify-between rounded-card border border-border bg-card px-4 py-3.5 text-sm"><span className="text-muted">Según FINCAL, hoy</span><span className="font-semibold">{dinero(t.balance, t.moneda, { centimos: true })}</span></div>
-      <label className="flex flex-col gap-1 text-xs text-muted">Deuda según tu banco
+      <div className="flex flex-wrap gap-2">
+        <Pildora activo={!aFavor} onClick={() => setAFavor(false)}>Debo</Pildora>
+        <Pildora activo={aFavor} onClick={() => setAFavor(true)}>Tengo saldo a favor</Pildora>
+      </div>
+      <label className="flex flex-col gap-1 text-xs text-muted">{aFavor ? "Saldo a favor según tu banco" : "Deuda según tu banco"}
         <input value={texto} inputMode="decimal" autoFocus onChange={(e) => { setTexto(e.target.value); setError(null); }} placeholder="0.00" className={`num ${claseEntrada} text-xl font-semibold`} />
       </label>
       {delta !== null && delta !== 0n && (
@@ -231,9 +239,11 @@ export function Disposicion({ t, hoy, onCerrar }: { t: TarjetaVista; hoy: CivilD
   const [texto, setTexto] = useState("");
   const [comision, setComision] = useState("");
   const [cuenta, setCuenta] = useState(cuentas[0]?.id ?? "");
+  const [dia, setDia] = useState<CivilDate>(hoy);
   const [error, setError] = useState<string | null>(null);
   const monto = leerImporte(texto);
   const fee = comision.trim() === "" ? null : leerImporte(comision);
+  const cuando = dia <= hoy ? dia : hoy;
 
   const guardar = async () => {
     if (!fuente) return;
@@ -243,13 +253,13 @@ export function Disposicion({ t, hoy, onCerrar }: { t: TarjetaVista; hoy: CivilD
     const id = uuidv7(Date.now());
     await fuente.upsert("transfers", id, {
       kind: "card_cash_advance", status: "done", from_card_id: t.id, to_account_id: cuenta,
-      amount_from_minor: Number(monto), amount_to_minor: Number(monto), currency_from: t.moneda, currency_to: t.moneda, due_date: hoy, done_date: hoy,
+      amount_from_minor: Number(monto), amount_to_minor: Number(monto), currency_from: t.moneda, currency_to: t.moneda, due_date: cuando, done_date: cuando,
     });
     const feeId = fee ? uuidv7(Date.now() + 1) : null;
     if (feeId && fee) {
       await fuente.upsert("movements", feeId, {
         direction: "expense", status: "done", description: "Comisión por disposición de efectivo", amount_minor: Number(fee), currency: t.moneda,
-        source: "card", card_id: t.id, charge_kind: "fee", category_id: CATEGORIA_COMISIONES, due_date: hoy, done_date: hoy, done_at: new Date().toISOString(),
+        source: "card", card_id: t.id, charge_kind: "fee", category_id: CATEGORIA_COMISIONES, due_date: cuando, done_date: cuando, done_at: new Date().toISOString(),
       });
     }
     cambio();
@@ -269,6 +279,9 @@ export function Disposicion({ t, hoy, onCerrar }: { t: TarjetaVista; hoy: CivilD
           <div className="flex flex-wrap gap-2">{cuentas.map((c) => <Pildora key={c.id} activo={cuenta === c.id} onClick={() => setCuenta(c.id)}>{c.nombre}</Pildora>)}</div>
         </fieldset>
       )}
+      <label className="flex flex-col gap-1 text-xs text-muted">Fecha
+        <input type="date" value={dia} max={hoy} onChange={(e) => e.target.value && setDia(e.target.value)} className={`${claseEntrada} [color-scheme:dark]`} />
+      </label>
       <label className="flex flex-col gap-1 text-xs text-muted">Comisión (opcional)
         <input value={comision} inputMode="decimal" onChange={(e) => setComision(e.target.value)} placeholder="0.00" className={`num ${claseEntrada}`} />
       </label>

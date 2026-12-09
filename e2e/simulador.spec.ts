@@ -36,7 +36,7 @@ for (const t of ["oscuro", "claro"] as const) {
     await page.getByLabel("¿Cuánto cuesta?").fill("1200");
     await expect(page.getByRole("table")).toBeVisible();
     await page.waitForTimeout(400);
-    const r = await new AxeBuilder({ page }).exclude('[aria-label="Nuevo movimiento"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   });
 }

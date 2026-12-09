@@ -29,6 +29,8 @@ export interface PrestamoVista {
   readonly regla: (Record<string, unknown> & { id: string }) | null;
   readonly proxima: Cuota | null;
   readonly pagadas: readonly Cuota[];
+  /** Cuotas guardadas sin pagar (hasta 12 meses), en orden. */
+  readonly pendientes: readonly Cuota[];
   /** Cuotas que faltan hasta la fecha de fin de la regla; null si no tiene fin. */
   readonly restantes: number | null;
   readonly cuentaPago: string;
@@ -83,6 +85,7 @@ export function usePrestamos() {
         conciliar: needsLoanReconciliation(l, input.data, hoy),
         regla, proxima: cuotas.find((c) => c.estado !== "done") ?? null,
         pagadas: cuotas.filter((c) => c.estado === "done").reverse().slice(0, 6),
+        pendientes: cuotas.filter((c) => c.estado !== "done"),
         restantes, cuentaPago: cuentas.get(String(regla?.account_id ?? l.accountId)) ?? "", motor: l,
       };
     });

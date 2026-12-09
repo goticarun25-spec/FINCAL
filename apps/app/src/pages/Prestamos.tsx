@@ -316,12 +316,16 @@ function Prestamo({ p, hoy, onConciliar, onCambiar }: { p: PrestamoVista; hoy: C
   const pct = p.recibido > 0n ? Math.max(0, Math.min(100, Number((pagado * 100n) / p.recibido))) : 0;
   const q = p.proxima;
 
+  // Fecha en que se pagó la cuota: hoy por defecto, nunca en el futuro (paso 7.6).
+  const [pagadaEl, setPagadaEl] = useState<CivilDate>(hoy);
   const pagarCuota = async () => {
     if (!fuente || !q) return;
+    const dia = pagadaEl <= hoy ? pagadaEl : hoy;
     const previos = q.filas.map((f) => ({ ...f, previo: { status: String(fuente.get(f.tabla, f.id)?.status ?? "pending"), done_date: null } }));
-    for (const f of q.filas) await fuente.upsert(f.tabla, f.id, { status: "done", done_date: hoy, ...(f.tabla === "movements" ? { done_at: new Date().toISOString() } : {}) });
+    for (const f of q.filas) await fuente.upsert(f.tabla, f.id, { status: "done", done_date: dia, ...(f.tabla === "movements" ? { done_at: new Date().toISOString() } : {}) });
     cambio();
-    avisar({ texto: `Cuota pagada el ${fechaCorta(hoy)}`, detalle: `${p.nombre} ${dinero(-q.total, p.moneda)}`,
+    setPagadaEl(hoy);
+    avisar({ texto: `Cuota pagada el ${fechaCorta(dia)}`, detalle: `${p.nombre} ${dinero(-q.total, p.moneda)}`,
       deshacer: async () => { for (const f of previos) await fuente.upsert(f.tabla, f.id, { ...f.previo, ...(f.tabla === "movements" ? { done_at: null } : {}) }); cambio(); } });
   };
   const cerrar = async () => {
@@ -363,12 +367,37 @@ function Prestamo({ p, hoy, onConciliar, onCambiar }: { p: PrestamoVista; hoy: C
       {(r.capitalIsProvisional || p.conciliar) && (
         <Aviso tipo="info">{r.capital <= 0n && r.futureInstallments > 0n ? "El capital calculado llegó a cero pero quedan cuotas: concilia con tu banco." : "Tienes cuotas pagadas sin desglose: el capital es estimado. Concilia con tu banco para conocer los intereses reales."}</Aviso>
       )}
+      {q && (
+        <label className="flex items-center justify-between gap-3 text-xs text-muted">Fecha de pago
+          <input type="date" value={pagadaEl} max={hoy} onChange={(e) => e.target.value && setPagadaEl(e.target.value)}
+            className="min-h-11 rounded-control border border-border bg-card px-3 text-sm text-text outline-none [color-scheme:dark] focus:border-income" />
+        </label>
+      )}
       <div className="grid grid-cols-2 gap-2">
         {q ? <button type="button" onClick={() => void pagarCuota()} className="press min-h-11 cursor-pointer rounded-control border-0 bg-primary text-sm font-semibold text-on-primary hover:bg-primary-hover">Pagar cuota {dinero(q.total, p.moneda)}</button>
           : <button type="button" disabled={r.capital > 0n} onClick={() => void cerrar()} className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text disabled:cursor-not-allowed disabled:text-muted">Cerrar préstamo</button>}
         <button type="button" onClick={onConciliar} className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text">Conciliar con el banco</button>
         {p.regla && p.regla.status === "active" && <button type="button" onClick={onCambiar} className="press col-span-2 min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text">Cambiar cuota</button>}
       </div>
+      {p.pendientes.length > 1 && (
+        <details className="text-sm">
+          <summary className="min-h-11 cursor-pointer py-2 text-info">Próximas cuotas ({p.pendientes.length}{p.restantes !== null && p.restantes > p.pendientes.length ? ` de ${p.restantes}` : ""})</summary>
+          <table className="num w-full border-collapse text-sm">
+            <thead><tr className="text-xs text-muted"><th scope="col" className="pb-1 text-left font-medium">Fecha</th><th scope="col" className="pb-1 text-right font-medium">Cuota</th><th scope="col" className="pb-1 text-right font-medium">Capital</th><th scope="col" className="pb-1 text-right font-medium">Interés y comisión</th></tr></thead>
+            <tbody>
+              {p.pendientes.map((c) => (
+                <tr key={c.grupo} className="border-t border-border">
+                  <th scope="row" className={`py-1.5 text-left font-normal ${c.fecha < hoy ? "text-expense" : ""}`}>{fechaCorta(c.fecha)}{c.fecha < hoy ? " · atrasada" : ""}</th>
+                  <td className="py-1.5 text-right">{dinero(c.total, p.moneda)}</td>
+                  <td className="py-1.5 text-right">{c.sinDesglose ? "—" : dinero(c.capital, p.moneda)}</td>
+                  <td className="py-1.5 text-right">{c.sinDesglose ? "sin desglose" : dinero(c.interes + c.comision, p.moneda)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {p.restantes !== null && p.restantes > p.pendientes.length && <p className="m-0 mt-1 text-xs text-muted">Las demás se agregan cada mes, hasta 12 meses adelante.</p>}
+        </details>
+      )}
       {p.pagadas.length > 0 && (
         <details className="text-sm">
           <summary className="min-h-11 cursor-pointer py-2 text-info">Cuotas pagadas ({p.pagadas.length})</summary>

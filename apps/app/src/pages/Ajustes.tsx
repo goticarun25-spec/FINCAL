@@ -7,6 +7,11 @@ import { Link } from "react-router";
 import { useCalculo, useFuente } from "../lib/calculo.ts";
 import { useDatos } from "../lib/datos.tsx";
 import { useAviso } from "../lib/aviso.tsx";
+import { useState } from "react";
+import { computeSnapshot, type ReserveConfig } from "@fincal/engine";
+import { leerImporte } from "@fincal/data";
+import { Aviso, Segmentado } from "../components/Formulario.tsx";
+import { dinero } from "../lib/formato.ts";
 
 const OPCIONES: { valor: Tema; nombre: string; ayuda: string; vista: [string, string] }[] = [
   { valor: "automatico", nombre: "Automático", ayuda: "Sigue el ajuste de tu celular o computadora: claro de día y oscuro de noche, si así lo tienes configurado.", vista: ["#e8edea", "#0b0f0e"] },
@@ -38,6 +43,68 @@ function ModuloTarjetas() {
         <span aria-hidden="true" className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 ${activo ? "bg-primary" : "bg-border-strong"}`}><span className={`size-5 rounded-full bg-white transition-transform ${activo ? "translate-x-5" : ""}`} /></span>
       </button>
     </div>
+  );
+}
+
+/** Reserva de seguridad (Q, R5) editable después de la bienvenida (paso 7.6). */
+function Reserva() {
+  const calculo = useCalculo();
+  const { fuente, userId } = useFuente();
+  const { cambio } = useDatos();
+  const avisar = useAviso();
+  const fila = userId ? fuente?.get("settings", userId) : undefined;
+  const n = (v: unknown) => (typeof v === "number" ? v : 0);
+  const [modo, setModo] = useState<"fixed" | "percent">(fila?.reserve_mode === "percent" ? "percent" : "fixed");
+  const [monto, setMonto] = useState(fila ? (n(fila.reserve_fixed_minor) / 100).toFixed(2) : "");
+  const [pct, setPct] = useState(fila ? String(n(fila.reserve_percent_bp) / 100) : "10");
+  const [piso, setPiso] = useState(fila ? (n(fila.reserve_floor_minor) / 100).toFixed(2) : "0");
+  const [error, setError] = useState<string | null>(null);
+  if (!calculo) return null;
+  const moneda = calculo.input.options.baseCurrency;
+  const cero = (s: string) => /^\s*0*([.,]0*)?\s*$/.test(s);
+  const fijo = cero(monto) ? 0n : leerImporte(monto);
+  const minimo = cero(piso) ? 0n : leerImporte(piso);
+  const p = Number(pct.replace(",", "."));
+  const valido = modo === "fixed" ? fijo !== null : p >= 0 && p <= 100 && minimo !== null;
+  const nueva: ReserveConfig | null = !valido ? null : modo === "fixed" ? { mode: "fixed", amount: fijo! } : { mode: "percent", basisPoints: BigInt(Math.round(p * 100)), floor: minimo! };
+  const ahora = calculo.snapshot.byCurrency[moneda]?.available;
+  const luego = nueva ? computeSnapshot(calculo.input.data, calculo.hoy, { ...calculo.input.options, reserve: nueva }).byCurrency[moneda] : null;
+  const guardar = async () => {
+    if (!fuente || !userId || !nueva) return setError(modo === "fixed" ? "Escribe un monto válido, por ejemplo 1000 o 0." : "El porcentaje va de 0 a 100 y el mínimo debe ser un monto válido.");
+    const previo = { reserve_mode: fila?.reserve_mode ?? "fixed", reserve_fixed_minor: n(fila?.reserve_fixed_minor), reserve_percent_bp: n(fila?.reserve_percent_bp), reserve_floor_minor: n(fila?.reserve_floor_minor) };
+    await fuente.upsert("settings", userId, nueva.mode === "fixed"
+      ? { reserve_mode: "fixed", reserve_fixed_minor: Number(nueva.amount), reserve_percent_bp: 0, reserve_floor_minor: 0 }
+      : { reserve_mode: "percent", reserve_fixed_minor: 0, reserve_percent_bp: Number(nueva.basisPoints), reserve_floor_minor: Number(nueva.floor) });
+    cambio();
+    setError(null);
+    avisar({ texto: "Reserva guardada", detalle: luego ? `Puedes gastar hoy: ${dinero(luego.available.available, moneda)}` : "",
+      deshacer: async () => { await fuente.upsert("settings", userId, previo); cambio(); } });
+  };
+  const clase = "num min-h-11 rounded-control border border-border bg-card px-3 text-base text-text outline-none focus:border-income";
+  return (
+    <section aria-labelledby="reserva" className="rise flex max-w-xl flex-col gap-3">
+      <h2 id="reserva" className="m-0 text-base font-semibold">Reserva de seguridad</h2>
+      <p className="m-0 text-sm text-muted">Un colchón que FINCAL nunca cuenta como disponible, para imprevistos.</p>
+      <Segmentado etiqueta="Tipo de reserva" valor={modo} onChange={setModo} opciones={[{ valor: "fixed", texto: "Monto fijo" }, { valor: "percent", texto: "Porcentaje" }] as const} />
+      {modo === "fixed" ? (
+        <label className="flex flex-col gap-1 text-xs text-muted">Monto<input value={monto} inputMode="decimal" onChange={(e) => setMonto(e.target.value)} placeholder="0.00" className={clase} /></label>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex flex-col gap-1 text-xs text-muted">Porcentaje de tus ingresos del mes<input value={pct} inputMode="decimal" onChange={(e) => setPct(e.target.value)} className={clase} /></label>
+          <label className="flex flex-col gap-1 text-xs text-muted">Mínimo<input value={piso} inputMode="decimal" onChange={(e) => setPiso(e.target.value)} placeholder="0.00" className={clase} /></label>
+        </div>
+      )}
+      {modo === "percent" && <p className="m-0 text-xs text-muted">Se calcula sobre los ingresos ordinarios del mes; la gratificación y la CTS no cuentan.</p>}
+      {ahora && luego && (
+        <div className="num flex items-center justify-between gap-3 rounded-card border border-income/25 bg-income/8 px-3.5 py-3 text-sm">
+          <span className="text-muted">Reserva {dinero(luego.reserve.amount, moneda)} · puedes gastar hoy</span>
+          <span>{luego.available.available !== ahora.available ? <><s className="text-muted">{dinero(ahora.available, moneda)}</s> → </> : null}<strong className={luego.available.available < ahora.available ? "text-warning" : "text-income"}>{dinero(luego.available.available, moneda, { centimos: true })}</strong></span>
+        </div>
+      )}
+      {error && <Aviso>{error}</Aviso>}
+      <button type="button" onClick={() => void guardar()} disabled={!nueva}
+        className="press min-h-11 cursor-pointer self-start rounded-control border-0 bg-primary px-5 text-sm font-semibold text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60">Guardar reserva</button>
+    </section>
   );
 }
 
@@ -83,6 +150,7 @@ export function Ajustes() {
           <div><strong className="font-semibold">¿Estás afuera con mucho sol?</strong><div className="text-muted">El tema claro se lee mejor con reflejos en la pantalla.</div></div>
         </div>
       </fieldset>
+      <Reserva />
       <ModuloTarjetas />
       <div className="rise flex max-w-xl flex-col gap-3">
         <h2 className="m-0 text-base font-semibold">Seguridad y cuenta</h2>

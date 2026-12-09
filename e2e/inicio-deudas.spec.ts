@@ -47,7 +47,7 @@ for (const t of ["oscuro", "claro"] as const) {
     await page.waitForTimeout(400);
     // El botón flotante «+» del celular queda encima de lo que haya en esa altura según el desplazamiento
     // (axe lo marca por superposición); se revisa aparte en accesibilidad.spec.ts.
-    const r = await new AxeBuilder({ page }).exclude('[aria-label="Nuevo movimiento"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
     // Módulo apagado: solo un aviso que abre Tarjetas; la reserva sigue.

@@ -90,7 +90,8 @@ export function AppShell() {
   return (
     <div className="flex min-h-dvh">
       <BarraLateral />
-      <main className="min-w-0 flex-1 pb-28 md:pb-0">
+      {/* Espacio para la barra inferior y el botón «+» (148 px): el final de cada pantalla no queda tapado. */}
+      <main className="min-w-0 flex-1 pb-[176px] md:pb-0">
         <FranjaDemo />
         <Outlet />
       </main>
