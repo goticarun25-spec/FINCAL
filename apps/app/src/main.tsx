@@ -6,6 +6,7 @@ import { AppShell } from "./layout/AppShell.tsx";
 import { Protegida } from "./layout/Protegida.tsx";
 import { SesionProvider } from "./lib/auth.tsx";
 import { DatosProvider } from "./lib/datos.tsx";
+import { CalculoProvider } from "./lib/calculo.ts";
 import { AvisoProvider } from "./lib/aviso.tsx";
 import { FormularioProvider } from "./lib/formulario.tsx";
 import { Inicio } from "./pages/Inicio.tsx";
@@ -16,6 +17,8 @@ import { Calendario } from "./pages/Calendario.tsx";
 import { AbrirNuevoMovimiento, Analisis, NoEncontrada } from "./pages/Secciones.tsx";
 import { Tarjetas } from "./pages/Tarjetas.tsx";
 import { Prestamos } from "./pages/Prestamos.tsx";
+import { Simulador } from "./pages/Simulador.tsx";
+import { Alertas } from "./pages/Alertas.tsx";
 import { Cuentas } from "./pages/Cuentas.tsx";
 import { Recurrentes } from "./pages/Recurrentes.tsx";
 import { PreguntaProvider } from "./lib/pregunta.tsx";
@@ -29,6 +32,7 @@ createRoot(raiz).render(
   <StrictMode>
     <SesionProvider>
       <DatosProvider>
+      <CalculoProvider>
         <AvisoProvider>
         <PreguntaProvider>
         <EleccionProvider>
@@ -54,6 +58,8 @@ createRoot(raiz).render(
               <Route path="cuentas" element={<Cuentas />} />
               <Route path="tarjetas" element={<Tarjetas />} />
               <Route path="prestamos" element={<Prestamos />} />
+              <Route path="simulador" element={<Simulador />} />
+              <Route path="alertas" element={<Alertas />} />
               <Route path="ajustes" element={<Ajustes />} />
               <Route path="*" element={<NoEncontrada />} />
             </Route>
@@ -63,6 +69,7 @@ createRoot(raiz).render(
         </EleccionProvider>
         </PreguntaProvider>
         </AvisoProvider>
+      </CalculoProvider>
       </DatosProvider>
     </SesionProvider>
   </StrictMode>,

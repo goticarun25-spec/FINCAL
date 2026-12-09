@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { addDays, type CivilDate, type CurrencyCode, type DayPanel } from "@fincal/engine";
 import { EstadoSync } from "../components/Cabecera.tsx";
 import { Segmentado } from "../components/Formulario.tsx";
@@ -135,6 +135,10 @@ function PanelDia({ fecha, hoy, dia, items, moneda, onCerrar }: {
       {items.some((i) => i.estado !== "done") && <p className="m-0 hidden text-xs text-muted md:block">Toca un movimiento para pagarlo o editarlo, o arrástralo a otro día del mes.</p>}
       <button type="button" onClick={() => { onCerrar?.(); abrirDia(fecha); }}
         className="press min-h-11 cursor-pointer rounded-control border border-border bg-transparent text-sm font-medium text-text">+ Movimiento este día</button>
+      {fecha >= hoy && (
+        <Link to={`/simulador?fecha=${fecha}`} className="press flex min-h-11 items-center justify-center gap-2 rounded-control border border-border text-sm font-medium text-text">
+          <Icon name="simular" size={16} className="text-muted" />Simular una compra este día</Link>
+      )}
     </div>
   );
 }
@@ -157,10 +161,14 @@ function Leyenda() {
 
 export function Calendario() {
   const abrir = useNuevoMovimiento();
-  const [vista, setVista] = useState<Vista>("mes");
-  const [sel, setSel] = useState<CivilDate | null>(null);
-  const [mes, setMes] = useState<string | null>(null);
-  const [hoja, setHoja] = useState(false);
+  // /calendario?fecha=2026-12-05&vista=dia (sección 3): abrir un día o una vista desde Inicio o Alertas.
+  const [params] = useSearchParams();
+  const fechaUrl = /^\d{4}-\d{2}-\d{2}$/.test(params.get("fecha") ?? "") ? params.get("fecha")! : null;
+  const vistaUrl = params.get("vista");
+  const [vista, setVista] = useState<Vista>(vistaUrl === "semana" || vistaUrl === "dia" || vistaUrl === "agenda" ? vistaUrl : "mes");
+  const [sel, setSel] = useState<CivilDate | null>(fechaUrl);
+  const [mes, setMes] = useState<string | null>(fechaUrl ? mesDe(fechaUrl) : null);
+  const [hoja, setHoja] = useState(fechaUrl !== null);
 
   // Rango de datos que necesita la vista.
   const base = sel ?? new Date().toISOString().slice(0, 10);

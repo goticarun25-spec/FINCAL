@@ -17,7 +17,7 @@ import { cardMode, cardSummary } from "./cards.ts";
 import type { CurrencyCode } from "./currency.ts";
 import { addDays, type CivilDate } from "./dates.ts";
 import type { Minor } from "./money.ts";
-import { projectedSeries } from "./projection.ts";
+import { projectedSeries, type ProjectionPoint } from "./projection.ts";
 import { computeSnapshot, projectionInputs, type CurrencySnapshot, type EngineData, type SnapshotOptions } from "./snapshot.ts";
 import type { Movement } from "./types.ts";
 
@@ -145,6 +145,20 @@ export function simulatePurchase(
     canToday: purchase.date === today ? blockedBy.length === 0 : null,
     blockedBy,
   };
+}
+
+/** Saldo proyectado (SP) de hoy a hoy + 92 sin y con la compra, para dibujar las dos líneas (paso 7.4). */
+export function simulationSeries(
+  data: EngineData,
+  today: CivilDate,
+  options: SnapshotOptions,
+  purchase: SimulatedPurchase,
+): { readonly before: readonly ProjectionPoint[]; readonly after: readonly ProjectionPoint[]; readonly reserve: Minor } {
+  const prepared = withPurchase(data, options, purchase, today);
+  const { currency } = prepared;
+  const before = computeSnapshot(data, today, { ...options, currencies: [currency] }).byCurrency[currency] as CurrencySnapshot;
+  const after = computeSnapshot(prepared.data, today, prepared.options).byCurrency[currency] as CurrencySnapshot;
+  return { before: before.series, after: after.series, reserve: before.reserve.amount };
 }
 
 export interface WhenCouldResult {

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 import { computeSnapshot, todayInTimeZone, type CurrencySnapshot, type Snapshot } from "@fincal/engine";
 import { engineInput, MemoryStore, Repository, type EngineInput } from "@fincal/data";
 import { useDatos } from "./datos.tsx";
@@ -35,8 +35,22 @@ export function hoyDe(input: EngineInput, demo: boolean): string {
   return demo ? "2026-12-03" : todayInTimeZone(input.timeZone, new Date());
 }
 
-/** El cálculo central (I11): Inicio, Calendario y Análisis leen de aquí. */
+const CalculoContexto = createContext<Calculo | null>(null);
+
+/**
+ * El cálculo central (I11) se hace una sola vez por cambio de datos y lo comparten todas las
+ * pantallas (antes cada componente que lo usaba lo repetía).
+ */
+export function CalculoProvider({ children }: { children: ReactNode }) {
+  return createElement(CalculoContexto.Provider, { value: useCalculoPropio() }, children);
+}
+
+/** El cálculo central (I11): Inicio, Calendario, Tarjetas, Préstamos y Análisis leen de aquí. */
 export function useCalculo(): Calculo | null {
+  return useContext(CalculoContexto);
+}
+
+function useCalculoPropio(): Calculo | null {
   const { fuente, userId, version, demo } = useFuente();
   return useMemo(() => {
     if (!fuente || !userId) return null;
@@ -46,6 +60,7 @@ export function useCalculo(): Calculo | null {
     const nombres = new Map<string, string>();
     for (const r of fuente.list("recurring_rules")) nombres.set(r.id, String(r.name ?? ""));
     for (const m of fuente.list("movements")) nombres.set(m.id, String(m.description ?? ""));
+    for (const a of fuente.list("accounts")) nombres.set(a.id, String(a.name ?? ""));
     // Pagos previstos de tarjeta (id «tarjeta:fecha») y transferencias de tarjetas y préstamos.
     const tarjetas = new Map(fuente.list("credit_cards").map((c) => [c.id, String(c.name ?? "")]));
     const prestamos = new Map(fuente.list("liabilities").map((l) => [l.id, String(l.name ?? "")]));
