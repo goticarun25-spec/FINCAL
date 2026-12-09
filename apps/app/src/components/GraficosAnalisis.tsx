@@ -112,7 +112,7 @@ export function GastosPorCategoria({ porCategoria, total, moneda, cats, filtro, 
   const resumen = dona.length === 0 ? "Sin gastos en el periodo." : `Gastos por categoría: ${dona.map((c) => `${infoCategoria(c.id, cats).nombre} ${pct(c.monto, totalDona)}`).join(", ")}.`;
   const enlace = (id: string) => (id.startsWith("__") ? null : `/movimientos?${aParametros({ ...filtro, categorias: [id] })}`);
 
-  if (porCategoria.length === 0) {
+  if (total <= 0n && dona.length === 0) {
     return <TarjetaGrafico id="g-cats" titulo="Gastos por categoría" tabla={false}><p className="m-0 text-sm text-muted">No hay gastos en este periodo.</p></TarjetaGrafico>;
   }
   return (
@@ -264,6 +264,46 @@ export function TarjetaIndicadores({ datos, ingresos, gastos, moneda, nombres, c
               </>}
         </Indicador>
       </div>
+    </TarjetaGrafico>
+  );
+}
+
+/** Cambio relativo a un decimal; null si antes no hubo nada con qué comparar. */
+export function cambioPorcentual(actual: bigint, anterior: bigint): string | null {
+  if (anterior <= 0n) return null;
+  const d = actual - anterior;
+  const abs = d < 0n ? -d : d;
+  const pm = (abs * 2000n / anterior + 1n) / 2n; // por mil, redondeado
+  return `${d < 0n ? "−" : "+"}${pm / 10n}.${pm % 10n} %`;
+}
+
+/** Comparación de gastos, en total y por categoría (paso 8.4). */
+export function Comparacion({ actual, anterior, porCategoria, moneda, cats, nombreActual, nombreAnterior, children }: {
+  actual: bigint; anterior: bigint; porCategoria: readonly PorCategoria[]; moneda: CurrencyCode; cats: ReadonlyMap<string, InfoCategoria>;
+  nombreActual: string; nombreAnterior: string; children: React.ReactNode;
+}) {
+  const d = actual - anterior;
+  const pct = cambioPorcentual(actual, anterior);
+  const cambios = porCategoria.map((c) => ({ nombre: infoCategoria(c.id, cats).nombre, d: c.monto - c.anterior })).filter((c) => c.d !== 0n);
+  const subieron = cambios.filter((c) => c.d > 0n).sort((a, b) => (a.d > b.d ? -1 : 1));
+  const bajaron = cambios.filter((c) => c.d < 0n).sort((a, b) => (a.d < b.d ? -1 : 1));
+  const lista = (xs: typeof cambios) => {
+    const t = xs.slice(0, 4).map((c) => `${c.nombre} (${diferencia(c.d, moneda)})`);
+    const resto = xs.length > 4 ? ` y ${xs.length - 4} más` : "";
+    return t.length <= 1 ? t.join("") + resto : `${t.slice(0, -1).join(", ")}${resto ? `, ${t.at(-1)}${resto}` : ` y ${t.at(-1)}`}`;
+  };
+  const frases = [
+    subieron.length ? `${subieron.length === 1 ? "Subió" : "Subieron"} ${lista(subieron)}.` : "",
+    bajaron.length ? `${bajaron.length === 1 ? "Bajó" : "Bajaron"} ${lista(bajaron)}.` : "",
+  ].filter(Boolean).join(" ");
+  return (
+    <TarjetaGrafico id="g-compara" titulo={`Comparado con ${nombreAnterior}`} tabla={false}>
+      <div className="num flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+        <span className="text-sm text-muted">Gastos: {nombreAnterior} {dinero(anterior, moneda)} → {nombreActual} {dinero(actual, moneda)}</span>
+        <strong className={`text-base ${d > 0n ? "text-expense" : d < 0n ? "text-income" : "text-muted"}`}>{d === 0n ? "Igual" : `${diferencia(d, moneda)}${pct ? ` (${pct})` : ""}`}</strong>
+      </div>
+      <p className="num m-0 text-[13px] text-muted">{anterior === 0n && actual > 0n ? `En ${nombreAnterior} no registraste gastos.` : frases || "Ninguna categoría cambió."}</p>
+      {children}
     </TarjetaGrafico>
   );
 }

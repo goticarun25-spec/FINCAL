@@ -159,7 +159,9 @@ export function gastosPorCategoria(filas: readonly FilaAnalisis[], anteriores: r
     return m;
   };
   const ahora = sumar(filas), antes = sumar(anteriores);
-  return [...ahora].filter(([, v]) => v !== 0n).map(([id, monto]) => ({ id, monto, anterior: antes.get(id) ?? 0n }))
+  // También las que solo tuvieron gastos antes: así la diferencia muestra lo que dejó de gastarse.
+  const ids = new Set([...ahora.keys(), ...antes.keys()]);
+  return [...ids].map((id) => ({ id, monto: ahora.get(id) ?? 0n, anterior: antes.get(id) ?? 0n })).filter((c) => c.monto !== 0n || c.anterior !== 0n)
     .sort((a, b) => (a.monto === b.monto ? a.id.localeCompare(b.id) : a.monto > b.monto ? -1 : 1));
 }
 

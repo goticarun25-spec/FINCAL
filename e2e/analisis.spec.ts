@@ -86,3 +86,25 @@ test("indicadores: comprometido con lo fijo, ahorro con estimado al cierre y gas
   await expect(ind).toContainText("Sin ingresos fijos en el periodo no se puede calcular");
   await expect(ind).not.toContainText("Al cierre");
 });
+
+test("comparación: con el mes anterior o con el mismo mes del año pasado, total y por categoría", async ({ page }) => {
+  await abrirDemo(page);
+  await irA(page, "Análisis");
+  const comp = page.getByRole("region", { name: "Comparado con noviembre 2026" });
+  await expect(comp).toContainText(patron("Gastos: noviembre 2026 S/ 0 → diciembre 2026 S/ 230+S/ 230"));
+  await expect(comp).toContainText("En noviembre 2026 no registraste gastos.");
+
+  await comp.getByRole("radio", { name: "Mismo mes de 2025" }).click();
+  const anual = page.getByRole("region", { name: "Comparado con diciembre 2025" });
+  await expect(anual).toContainText(patron("Gastos: diciembre 2025 S/ 0 → diciembre 2026 S/ 230"));
+  await expect(anual.getByRole("radio", { name: "Mismo mes de 2025" })).toHaveAttribute("aria-checked", "true");
+  // La elección se mantiene al cambiar de filtro y también cambia el texto de Gastos.
+  await expect(page.getByRole("region", { name: "Totales del periodo" })).toContainText("frente a diciembre 2025");
+  await page.getByRole("button", { name: /Todas las categorías/ }).click();
+  await page.getByRole("dialog", { name: "Categorías" }).getByRole("button", { name: "Alimentación" }).click();
+  await page.getByRole("dialog", { name: "Categorías" }).getByRole("button", { name: "Ver resultados" }).click();
+  await expect(anual).toContainText(patron("diciembre 2026 S/ 150"));
+
+  await anual.getByRole("radio", { name: "Mes anterior" }).click();
+  await expect(page.getByRole("region", { name: "Comparado con noviembre 2026" })).toBeVisible();
+});

@@ -8,7 +8,7 @@ import { Segmentado } from "../components/Formulario.tsx";
 import { useCalculo, useFuente } from "../lib/calculo.ts";
 import { categorias } from "../lib/categorias.ts";
 import { aParametros, analizar, barrasPorMes, deParametros, gastosPorCategoria, indicadores, interesesPorOrigen, periodoAnterior, PERIODOS, rangoDe, saldoDelPeriodo, type FiltroAnalisis, type PeriodoRapido } from "../lib/analisis.ts";
-import { BarrasPorMes, GastosPorCategoria, InteresesYComisiones, SaldoDelPeriodo, TarjetaIndicadores } from "../components/GraficosAnalisis.tsx";
+import { BarrasPorMes, GastosPorCategoria, InteresesYComisiones, SaldoDelPeriodo, TarjetaIndicadores, Comparacion } from "../components/GraficosAnalisis.tsx";
 import { dinero, fecha } from "../lib/formato.ts";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -52,14 +52,17 @@ export function Analisis() {
   const hoy = calculo?.hoy ?? "2026-01-01";
   const desdeUrl = deParametros(params, base);
   const filtro: FiltroAnalisis = desdeUrl ?? { ...rangoDe("este-mes", hoy), moneda: base, cuentas: null, categorias: null };
-  const poner = (f: FiltroAnalisis) => setParams(aParametros(f), { replace: true });
+  // Comparar con el periodo anterior (por omisión) o con el mismo periodo del año pasado (8.4).
+  const anual = params.get("comparar") === "anio";
+  const poner = (f: FiltroAnalisis, comparaAnio = anual) => setParams(`${aParametros(f)}${comparaAnio ? "&comparar=anio" : ""}`, { replace: true });
+  const rangoAnt = periodoAnterior(filtro, anual);
   // El periodo rápido se deduce de las fechas, así que también se ve bien al volver desde Movimientos.
   const periodo: PeriodoRapido = otras ? "otras" : PERIODOS.find((p) => p.valor !== "otras" && rangoDe(p.valor, hoy).desde === filtro.desde && rangoDe(p.valor, hoy).hasta === filtro.hasta)?.valor ?? "otras";
 
   const cats = useMemo(() => categorias(fuente).filter((c) => c.tipo === "expense" || c.tipo === "income"), [fuente]);
   const categoriaDe = useMemo(() => new Map((fuente?.list("movements") ?? []).map((m) => [m.id, typeof m.category_id === "string" ? m.category_id : null])), [fuente, calculo]);
   const resultado = useMemo(() => (calculo ? analizar(calculo, categoriaDe, filtro) : null), [calculo, categoriaDe, filtro.desde, filtro.hasta, filtro.moneda, filtro.cuentas?.join(), filtro.categorias?.join()]);
-  const anterior = useMemo(() => (calculo ? analizar(calculo, categoriaDe, { ...filtro, ...periodoAnterior(filtro) }) : null), [calculo, categoriaDe, filtro.desde, filtro.hasta, filtro.moneda, filtro.cuentas?.join(), filtro.categorias?.join()]);
+  const anterior = useMemo(() => (calculo ? analizar(calculo, categoriaDe, { ...filtro, ...rangoAnt }) : null), [calculo, categoriaDe, anual, filtro.desde, filtro.hasta, filtro.moneda, filtro.cuentas?.join(), filtro.categorias?.join()]);
 
   const clave = [filtro.desde, filtro.hasta, filtro.moneda, filtro.cuentas?.join(), filtro.categorias?.join()].join("|");
   const graficos = useMemo(() => {
@@ -71,7 +74,7 @@ export function Analisis() {
       intereses: interesesPorOrigen(resultado.filas),
       indicadores: indicadores(calculo, categoriaDe, resultado, filtro),
     };
-  }, [resultado, anterior, clave]);
+  }, [resultado, anterior, clave, anual]);
   const infoCats = useMemo(() => new Map(cats.map((c) => [c.id, { nombre: c.nombre, color: c.color }])), [cats]);
 
   if (!calculo || !resultado || !anterior || !graficos) return <div role="status" className="p-8 text-sm text-muted">Calculando…</div>;
@@ -81,7 +84,9 @@ export function Analisis() {
   const cuentas = calculo.input.data.accounts.filter((a) => a.currency === m && a.status !== "archived");
   const ahorro = t.income - t.expenses;
   const dif = t.expenses - anterior.totales.expenses;
-  const nombreAnt = nombrePeriodo(periodoAnterior(filtro).desde, periodoAnterior(filtro).hasta);
+  const nombreAnt = nombrePeriodo(rangoAnt.desde, rangoAnt.hasta);
+  const unMes = filtro.desde.slice(0, 7) === filtro.hasta.slice(0, 7);
+  const anioPasado = Number(filtro.desde.slice(0, 4)) - 1;
   const elegirPeriodo = (p: PeriodoRapido) => {
     setOtras(p === "otras");
     if (p !== "otras") poner({ ...filtro, ...rangoDe(p, hoy) });
@@ -143,6 +148,11 @@ export function Analisis() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start">
         <SaldoDelPeriodo puntos={graficos.saldo} moneda={m} />
         <div className="flex min-w-0 flex-col gap-4">
+          <Comparacion actual={t.expenses} anterior={anterior.totales.expenses} porCategoria={graficos.porCategoria} moneda={m} cats={infoCats}
+            nombreActual={nombrePeriodo(filtro.desde, filtro.hasta)} nombreAnterior={nombreAnt}>
+            <Segmentado etiqueta="Comparar con" valor={anual ? "anio" : "anterior"} onChange={(v) => poner(filtro, v === "anio")}
+              opciones={[{ valor: "anterior", texto: unMes ? "Mes anterior" : "Periodo anterior" }, { valor: "anio", texto: `${unMes ? "Mismo mes" : "Mismo periodo"} de ${anioPasado}` }]} />
+          </Comparacion>
           <TarjetaIndicadores datos={graficos.indicadores} ingresos={t.income} gastos={t.expenses} moneda={m} nombres={calculo.nombres} cats={infoCats} />
           <InteresesYComisiones datos={graficos.intereses} moneda={m} periodo={nombrePeriodo(filtro.desde, filtro.hasta)} />
         </div>
