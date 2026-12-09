@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from "react-router";
 import { Icon } from "../components/Icon.tsx";
-import { PRINCIPALES, SECUNDARIAS, type Seccion } from "./nav.ts";
+import { HERRAMIENTAS, PRINCIPALES, SECUNDARIAS, type Seccion } from "./nav.ts";
 import { useNuevoMovimiento } from "../lib/formulario.tsx";
 import { useDatos } from "../lib/datos.tsx";
 import { useCalculo } from "../lib/calculo.ts";
@@ -39,6 +39,7 @@ function BarraLateral() {
       <div className="hidden lg:block"><Logo /></div>
       <div className="lg:hidden"><Logo compacto /></div>
       {PRINCIPALES.map((s) => <ItemLateral key={s.ruta} s={s} />)}
+      {HERRAMIENTAS.map((s) => <ItemLateral key={s.ruta} s={s} />)}
       <div className="mx-3 my-3 h-px bg-border" />
       {SECUNDARIAS.filter((s) => s.ruta !== "/tarjetas" || tarjetas).map((s) => <ItemLateral key={s.ruta} s={s} />)}
       <div className="flex-1" />

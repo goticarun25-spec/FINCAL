@@ -145,9 +145,11 @@ export function Inicio() {
           ) : (
             <p className="m-0 flex items-center gap-1.5 text-sm text-[#a9c2b6]"><Icon name="check" size={14} strokeWidth={2.4} className="text-[#36d996]" />Sin días de riesgo en los próximos 30 días</p>
           )}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setDesglose(true)}
               className={`press min-h-11 cursor-pointer rounded-control border bg-transparent text-sm font-medium ${enRiesgo ? "border-[#e8b44c]/35 text-[#F6EBD5]" : "border-white/15 text-[#f1f5f2]"}`}>¿De dónde sale?</button>
+            <Link to="/simulador"
+              className={`press flex min-h-11 items-center justify-center gap-2 rounded-control border text-sm font-medium ${enRiesgo ? "border-[#e8b44c]/35 text-[#F6EBD5]" : "border-white/15 text-[#f1f5f2]"}`}><Icon name="simular" size={16} />Simular una compra</Link>
           </div>
         </section>
       )}

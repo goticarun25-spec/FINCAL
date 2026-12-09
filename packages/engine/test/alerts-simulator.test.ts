@@ -6,7 +6,7 @@ import { realBalance } from "../src/balance.ts";
 import { canArchiveCard, cardSchedule, type CreditCard, type InstallmentPlan } from "../src/cards.ts";
 import type { Liability } from "../src/loans.ts";
 import { canArchiveAccount, compensatingReconciliation, reconcileAccount } from "../src/reconciliation.ts";
-import { simulatePurchase, whenCould } from "../src/simulator.ts";
+import { simulatePurchase, simulationSeries, whenCould } from "../src/simulator.ts";
 import { computeSnapshot, type CurrencySnapshot, type EngineData, type SnapshotOptions } from "../src/snapshot.ts";
 import type { Account, Movement, Transfer } from "../src/types.ts";
 import { account, cardPayment, done, doneTransfer, pendingExpense, pendingIncome, salary } from "./fixtures.ts";
@@ -279,4 +279,17 @@ test("R12: el simulador rechaza importes no positivos, fechas pasadas y orígene
   assert.throws(at(100n, "2026-12-03", { cardId: "no-existe" }), RangeError);
   const later = simulatePurchase(data, "2026-12-03", options, { amount: 100n, date: "2026-12-20", source: { accountId: "corriente" } });
   assert.equal(later.canToday, null);
+});
+
+test("R12: las dos líneas del simulador difieren en la compra desde su fecha, y no se guarda nada", () => {
+  const data = simple();
+  const copy = structuredClone(data);
+  const s = simulationSeries(data, "2026-12-03", options, { amount: 50_000n, date: "2026-12-10", source: { accountId: "corriente" } });
+  assert.equal(s.before.length, s.after.length);
+  const dif = s.before.map((p, i) => p.value - s.after[i]!.value);
+  assert.equal(dif[0], 0n);
+  assert.equal(dif[s.before.findIndex((p) => p.date === "2026-12-10")], 50_000n);
+  assert.equal(dif.at(-1), 50_000n);
+  assert.equal(s.reserve, 20_000n);
+  assert.deepEqual(data, copy);
 });
