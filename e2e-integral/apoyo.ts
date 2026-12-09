@@ -31,7 +31,18 @@ export async function confirmar(correo: string): Promise<string> {
   return u.id;
 }
 
+const errores = new WeakMap<Page, string[]>();
+/** Errores de la página (consola y excepciones), para explicar una pantalla en blanco. */
+export function vigilar(page: Page): void {
+  if (errores.has(page)) return;
+  const lista: string[] = [];
+  errores.set(page, lista);
+  page.on("pageerror", (e) => lista.push(`excepción: ${e.message}`));
+  page.on("console", (m) => { if (m.type() === "error") lista.push(`consola: ${m.text().slice(0, 200)}`); });
+}
+
 export async function entrar(page: Page, correo: string): Promise<void> {
+  vigilar(page);
   await page.goto("/login");
   await page.getByLabel("Correo", { exact: true }).fill(correo);
   // La etiqueta lleva también el enlace «¿La olvidaste?»: se ubica el campo por su función.
@@ -48,7 +59,7 @@ export async function entrar(page: Page, correo: string): Promise<void> {
 export async function bienvenida(page: Page): Promise<void> {
   const titulo = page.getByRole("heading", { name: "Bienvenido a FINCAL" });
   await titulo.waitFor({ timeout: 30_000 }).catch(() => undefined);
-  const estado = async () => `${page.url()} → «${(await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 300)}»`;
+  const estado = async () => `${page.url()} → «${(await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 300)}» · ${(errores.get(page) ?? []).slice(0, 6).join(" ; ")}`;
   await expect(titulo, await estado()).toBeVisible({ timeout: 1_000 });
   await page.getByRole("button", { name: "Continuar" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
