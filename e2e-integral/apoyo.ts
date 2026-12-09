@@ -9,8 +9,8 @@ export const correoNuevo = (n: string) => `prueba-${n}-${Date.now()}@fincal.test
 
 export async function registrar(page: Page, correo: string): Promise<void> {
   await page.goto("/registro");
-  await page.getByLabel("Correo").fill(correo);
-  await page.getByLabel("Contraseña").fill(CLAVE);
+  await page.getByLabel("Correo", { exact: true }).fill(correo);
+  await page.getByLabel("Contraseña", { exact: true }).fill(CLAVE);
   await page.getByRole("checkbox").check();
   // La llave de prueba de Turnstile aprueba sola en unos segundos.
   await page.getByRole("button", { name: "Crear cuenta" }).click();
@@ -28,7 +28,7 @@ export async function confirmar(correo: string): Promise<string> {
 
 export async function entrar(page: Page, correo: string): Promise<void> {
   await page.goto("/login");
-  await page.getByLabel("Correo").fill(correo);
+  await page.getByLabel("Correo", { exact: true }).fill(correo);
   await page.getByLabel("Contraseña", { exact: true }).fill(CLAVE);
   await page.getByRole("button", { name: "Iniciar sesión" }).click();
   await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
