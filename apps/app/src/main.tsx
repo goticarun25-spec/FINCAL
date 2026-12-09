@@ -1,3 +1,4 @@
+import { registrarServiceWorker } from "./lib/actualizacion.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router";
@@ -25,6 +26,9 @@ import { Recurrentes } from "./pages/Recurrentes.tsx";
 import { PreguntaProvider } from "./lib/pregunta.tsx";
 import { EleccionProvider } from "./lib/eleccion.tsx";
 import { Movimientos } from "./pages/Movimientos.tsx";
+
+// E29: la app se guarda para abrir sin conexión (solo en la versión compilada).
+if (import.meta.env.PROD) registrarServiceWorker();
 
 const raiz = document.getElementById("root");
 if (!raiz) throw new Error("Falta el elemento #root");

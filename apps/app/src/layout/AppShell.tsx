@@ -7,6 +7,7 @@ import { useCalculo } from "../lib/calculo.ts";
 import { useAlertas } from "../lib/useAlertas.ts";
 import { useOcultarAlBajar } from "../lib/useOcultarAlBajar.ts";
 import { InstalarLateral } from "../components/Instalar.tsx";
+import { AvisoSinConexion, AvisoVersionNueva } from "../components/AvisosApp.tsx";
 
 function Logo({ compacto = false }: { compacto?: boolean }) {
   return (
@@ -97,6 +98,7 @@ export function AppShell() {
       {/* Espacio para la barra inferior y el botón «+» (148 px): el final de cada pantalla no queda tapado. */}
       <main className="min-w-0 flex-1 pb-[176px] md:pb-0">
         <FranjaDemo />
+        <AvisoSinConexion />
         <Outlet />
       </main>
       {/* Si se enfoca con el teclado mientras está escondido, vuelve a aparecer. */}
@@ -105,6 +107,7 @@ export function AppShell() {
         <Icon name="mas" size={24} strokeWidth={2.4} />
       </button>
       <BarraInferior />
+      <AvisoVersionNueva />
     </div>
   );
 }
