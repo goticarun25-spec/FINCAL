@@ -129,3 +129,37 @@ jobs:
           name: FINCAL-android-prueba
           path: apps/app/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+  # E35 · Paso 9.5: proyecto de iOS listo para abrir en Xcode, con la app web ya copiada y los
+  # complementos de Capacitor en su lugar. Se descarga desde Actions; no hace falta Node en la Mac.
+  ios:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ¿Ya existe el proyecto de iOS?
+        id: hay
+        run: if [ -d apps/app/ios ]; then echo "si=true" >> "$GITHUB_OUTPUT"; else echo "::notice::Aún no hay proyecto de iOS."; fi
+      - uses: actions/setup-node@v4
+        if: steps.hay.outputs.si == 'true'
+        with:
+          node-version: 22
+      - name: Instalar dependencias
+        if: steps.hay.outputs.si == 'true'
+        run: npm install --no-audit --no-fund
+      - name: Compilar la app web y copiarla al proyecto
+        if: steps.hay.outputs.si == 'true'
+        run: npm run build:app && cd apps/app && npx cap sync ios
+      - name: Armar la carpeta para Xcode
+        if: steps.hay.outputs.si == 'true'
+        run: |
+          D="$RUNNER_TEMP/FINCAL-ios"
+          mkdir -p "$D/apps/app" "$D/node_modules/@capacitor"
+          cp -R apps/app/ios "$D/apps/app/"
+          for p in $(grep -o 'node_modules/@capacitor/[a-z-]*' apps/app/ios/App/CapApp-SPM/Package.swift | sort -u); do cp -R "$p" "$D/node_modules/@capacitor/"; done
+          cp docs/ios-en-tu-mac.md "$D/LEEME.md"
+      - uses: actions/upload-artifact@v4
+        if: steps.hay.outputs.si == 'true'
+        with:
+          name: FINCAL-ios-xcode
+          path: ${{ runner.temp }}/FINCAL-ios
+          retention-days: 30
