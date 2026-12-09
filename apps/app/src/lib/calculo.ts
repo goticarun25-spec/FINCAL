@@ -60,6 +60,7 @@ function useCalculoPropio(): Calculo | null {
     const nombres = new Map<string, string>();
     for (const r of fuente.list("recurring_rules")) nombres.set(r.id, String(r.name ?? ""));
     for (const m of fuente.list("movements")) nombres.set(m.id, String(m.description ?? ""));
+    for (const a of fuente.list("accounts")) nombres.set(a.id, String(a.name ?? ""));
     // Pagos previstos de tarjeta (id «tarjeta:fecha») y transferencias de tarjetas y préstamos.
     const tarjetas = new Map(fuente.list("credit_cards").map((c) => [c.id, String(c.name ?? "")]));
     const prestamos = new Map(fuente.list("liabilities").map((l) => [l.id, String(l.name ?? "")]));

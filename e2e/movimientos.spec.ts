@@ -32,9 +32,9 @@ test("pagar el alquiler baja el saldo real, no el disponible, y se puede deshace
 
   await irA(page, "Inicio");
   await expect(page.getByText(patron("S/ 850.00", "^", "$")).first()).toBeVisible();
-  await expect(page.getByText(patron("S/ 2,750.00", "^", "$")).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resumen del mes" })).toContainText(patron("Saldo realS/ 2,750"));
   await page.getByRole("button", { name: "Deshacer" }).click();
-  await expect(page.getByText(patron("S/ 4,250.00", "^", "$")).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resumen del mes" })).toContainText(patron("Saldo realS/ 4,250"));
 });
 
 test("filtros y búsqueda", async ({ page, isMobile }) => {

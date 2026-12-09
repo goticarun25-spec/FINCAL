@@ -41,7 +41,7 @@ export function alertasDe(calculo: Calculo, moneda?: CurrencyCode): AlertaVista[
   const hoy = calculo.hoy;
   const hasta = addDays(hoy, VENTANA);
   const $ = (v: bigint | undefined) => dinero(v ?? 0n, m);
-  const cuentas = new Map(calculo.input.data.accounts.map((a) => [a.id, a.name]));
+  const cuentas = new Map(calculo.input.data.accounts.map((a) => [a.id, calculo.nombres.get(a.id) ?? ""]));
   const tarjetas = new Map(calculo.input.data.cards.map((c) => [c.id, c.name]));
   const prestamos = new Map(calculo.input.data.liabilities.map((l) => [l.id, l.name]));
   const principal = calculo.input.options.primaryIncomeRuleIds[0];
