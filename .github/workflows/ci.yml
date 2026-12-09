@@ -30,6 +30,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Revisar tipos de la app
         run: npx tsc -p apps/app/tsconfig.json
+      - name: Cifrado de las copias de seguridad (ida y vuelta con una llave de prueba)
+        run: bash scripts/probar-copias.sh
       - name: Pruebas de las funciones del servidor (sin Deno)
         run: node --experimental-strip-types --test supabase/functions/_shared/*.test.ts
       - uses: denoland/setup-deno@v2
