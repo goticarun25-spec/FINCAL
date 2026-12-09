@@ -1,0 +1,24 @@
+{
+  "name": "FINCAL",
+  "short_name": "FINCAL",
+  "description": "Tu calendario financiero: cuánto puedes gastar hoy sin quedarte corto.",
+  "lang": "es",
+  "dir": "ltr",
+  "id": "/",
+  "start_url": "/?origen=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B0F0E",
+  "theme_color": "#0B0F0E",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    { "src": "/iconos/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/iconos/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/iconos/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Nuevo movimiento", "url": "/movimientos/nuevo", "icons": [{ "src": "/iconos/icono-192.png", "sizes": "192x192" }] },
+    { "name": "Calendario", "url": "/calendario", "icons": [{ "src": "/iconos/icono-192.png", "sizes": "192x192" }] }
+  ]
+}

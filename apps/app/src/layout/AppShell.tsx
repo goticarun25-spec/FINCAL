@@ -6,6 +6,7 @@ import { useDatos } from "../lib/datos.tsx";
 import { useCalculo } from "../lib/calculo.ts";
 import { useAlertas } from "../lib/useAlertas.ts";
 import { useOcultarAlBajar } from "../lib/useOcultarAlBajar.ts";
+import { InstalarLateral } from "../components/Instalar.tsx";
 
 function Logo({ compacto = false }: { compacto?: boolean }) {
   return (
@@ -48,6 +49,7 @@ function BarraLateral() {
       {SECUNDARIAS.filter((s) => s.ruta !== "/tarjetas" || tarjetas).map((s) => <ItemLateral key={s.ruta} s={s} />)}
       <div className="flex-1" />
       <ItemLateral s={{ ruta: "/ajustes", nombre: "Ajustes", icono: "ajustes" }} />
+      <InstalarLateral />
     </nav>
   );
 }
