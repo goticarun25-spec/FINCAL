@@ -79,7 +79,18 @@ jobs:
       - name: Cifrar con tu llave pública
         if: steps.check.outputs.ok == 'true'
         run: |
-          printf '%s\n' "$LLAVE_PUBLICA" > "$RUNNER_TEMP/publica.pem"
+          # La variable puede llegar con los saltos de línea cambiados por espacios (al pegarla): se
+          # rearma el formato PEM y se comprueba que sea una llave pública RSA válida.
+          python3 - "$RUNNER_TEMP/publica.pem" <<'PY'
+          import os, re, sys, textwrap
+          t = os.environ["LLAVE_PUBLICA"]
+          m = re.search(r"-----BEGIN PUBLIC KEY-----(.*?)-----END PUBLIC KEY-----", t, re.S)
+          if not m: sys.exit("La variable COPIAS_LLAVE_PUBLICA no tiene una llave pública (BEGIN/END PUBLIC KEY).")
+          cuerpo = re.sub(r"\s+", "", m.group(1))
+          open(sys.argv[1], "w").write("-----BEGIN PUBLIC KEY-----\n" + "\n".join(textwrap.wrap(cuerpo, 64)) + "\n-----END PUBLIC KEY-----\n")
+          PY
+          openssl pkey -pubin -in "$RUNNER_TEMP/publica.pem" -noout
+          echo "Huella de la llave pública usada: $(openssl pkey -pubin -in "$RUNNER_TEMP/publica.pem" -outform DER | openssl dgst -sha256 -r | cut -c1-16)"
           FECHA=$(TZ=America/Lima date +%F); echo "FECHA=$FECHA" >> "$GITHUB_ENV"
           tar -czf "$RUNNER_TEMP/copia.tar.gz" -C "$COPIA" .
           rm -rf "$COPIA"
