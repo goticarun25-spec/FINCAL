@@ -40,7 +40,7 @@ test("una matrícula lejana limita lo que puedes gastar hoy (B1)", async ({ page
   await abrirDesglose(page);
   const h = page.getByRole("dialog", { name: /¿De dónde sale S\/\s*650\?/ });
   await expect(h).toContainText(patron("Alcanzaría paraS/ 850.00"));
-  await expect(h).toContainText(/Limitado por: .*Matrícula del/);
+  await expect(h).toContainText(/Limitado por: Matrícula y Cuota préstamo del jue, 14 ene/);
   await expect(h).toContainText(patron("tu saldo quedaría en S/ 1,650"));
   await expect(h).toContainText(patron("Puedes gastar hoyS/ 650.00"));
   await h.getByRole("link", { name: /en el calendario/ }).click();
