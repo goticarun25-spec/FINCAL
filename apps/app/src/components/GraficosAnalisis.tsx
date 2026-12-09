@@ -11,6 +11,8 @@ const mesLargo = (m: string) => `${MESES_LARGOS[Number(m.slice(5, 7)) - 1]} ${m.
 const num = (v: bigint) => Number(v) / 100;
 const corto = (v: number) => (Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : `${Math.round(v)}`);
 const pct = (parte: bigint, total: bigint) => (total > 0n ? `${Math.round(Number((parte * 1000n) / total) / 10)} %` : "—");
+/** Puntos básicos a un decimal, redondeando la mitad hacia arriba con enteros (4615 → «46.2»). */
+const porcentaje = (pb: bigint) => { const d = (pb + 5n) / 10n; return `${d / 10n}.${d % 10n}`; };
 const diferencia = (d: bigint, m: CurrencyCode) => (d === 0n ? "=" : `${d > 0n ? "+" : "−"}${dinero(d > 0n ? d : -d, m)}`);
 
 export interface InfoCategoria { readonly nombre: string; readonly color: string }
@@ -240,7 +242,7 @@ export function TarjetaIndicadores({ datos, ingresos, gastos, moneda, nombres, c
   return (
     <TarjetaGrafico id="g-indicadores" titulo="Indicadores" tabla={false}>
       <div className="flex flex-col">
-        <Indicador titulo="Comprometido en gastos fijos" valor={c.kind === "ratio" ? `${(Number(c.basisPoints) / 100).toFixed(1)} %` : "—"}>
+        <Indicador titulo="Comprometido en gastos fijos" valor={c.kind === "ratio" ? `${porcentaje(c.basisPoints)} %` : "—"}>
           {c.kind === "ratio"
             ? `${dinero(c.recurringExpenses, moneda)} de gastos fijos ÷ ${dinero(c.recurringIncome, moneda)} de ingresos fijos del periodo (lo recurrente, pagado o por pagar).`
             : `Sin ingresos fijos en el periodo no se puede calcular. Gastos fijos: ${dinero(c.recurringExpenses, moneda)}.`}
