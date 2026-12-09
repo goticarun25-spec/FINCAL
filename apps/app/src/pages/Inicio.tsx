@@ -63,6 +63,9 @@ export function Inicio() {
   const [params, setParams] = useSearchParams();
   const [desglose, setDesglose] = useState(params.get("desglose") === "1");
   const cerrarDesglose = () => { setDesglose(false); if (params.has("desglose")) setParams({}, { replace: true }); };
+  // Todos los hooks antes del return anticipado: si no, React falla al pasar a la bienvenida
+  // (error #300, lo encontró la prueba integral con una cuenta nueva).
+  const todasAlertas = useAlertas();
 
   if (!demo && listo && sincronizadoAlgunaVez && calculo && !calculo.input.onboardingDone) return <Navigate to="/bienvenida" replace />;
 
@@ -97,7 +100,6 @@ export function Inicio() {
   // La parte de tarjetas del comprometido lleva otro tono en la barra (sección «Cambios en Inicio»).
   const tarjetasEnBarra = deTarjetas + (a?.undatedDebt ?? 0n);
   // En Inicio el faltante ya se ve en «Puedes gastar hoy»; el resto, hasta 3 (sección «Inicio»).
-  const todasAlertas = useAlertas();
   const alertas = todasAlertas.visibles.filter((x) => !x.clave.startsWith("shortfall:"));
 
   return (
