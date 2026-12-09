@@ -16,7 +16,6 @@
     "resolveJsonModule": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "libReplacement": false,
     "types": ["vite/client"]
   },
   "include": ["src"]
