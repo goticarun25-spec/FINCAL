@@ -8,7 +8,9 @@ schemas = ["public"]
 max_rows = 1000
 
 [db]
-major_version = 15
+# La misma versión que el proyecto en la nube (Supabase Postgres 17): así las copias y las pruebas
+# locales usan las mismas herramientas.
+major_version = 17
 
 [auth]
 site_url = "http://localhost:5173"
