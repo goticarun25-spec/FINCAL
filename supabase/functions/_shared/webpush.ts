@@ -13,8 +13,8 @@ export function desdeB64url(texto: string): Uint8Array {
   const b = atob(texto.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(texto.length / 4) * 4, "="));
   return Uint8Array.from(b, (c) => c.charCodeAt(0));
 }
-const unir = (...partes: Uint8Array[]) => {
-  const total = new Uint8Array(partes.reduce((s, p) => s + p.length, 0));
+const unir = (...partes: Uint8Array[]): Uint8Array<ArrayBuffer> => {
+  const total = new Uint8Array(new ArrayBuffer(partes.reduce((s, p) => s + p.length, 0)));
   let i = 0;
   for (const p of partes) { total.set(p, i); i += p.length; }
   return total;
@@ -28,7 +28,7 @@ async function hkdf(salt: Uint8Array, ikm: Uint8Array, info: Uint8Array, bytes: 
 export interface Suscripcion { readonly endpoint: string; readonly p256dh: string; readonly auth: string }
 
 /** Cifra el contenido para una suscripción. El servidor de push nunca puede leerlo. */
-export async function cifrar(sus: Suscripcion, contenido: Uint8Array, saltFijo?: Uint8Array, efimeraFija?: CryptoKeyPair): Promise<Uint8Array> {
+export async function cifrar(sus: Suscripcion, contenido: Uint8Array, saltFijo?: Uint8Array, efimeraFija?: CryptoKeyPair): Promise<Uint8Array<ArrayBuffer>> {
   const uaPublica = desdeB64url(sus.p256dh);
   const secreto = desdeB64url(sus.auth);
   const efimera = efimeraFija ?? (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
