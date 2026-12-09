@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { Link } from "react-router";
-import { Aviso } from "../components/Formulario.tsx";
-import { FECHA_LEGAL, PRIVACIDAD, RESPONSABLE, TERMINOS, VERSION_LEGAL } from "../lib/legal.ts";
+import { CORREO_CONTACTO, FECHA_LEGAL, PRIVACIDAD, RESPONSABLE, TERMINOS, VERSION_LEGAL } from "../lib/legal.ts";
 
 /**
  * Fase 10.5 · Política de privacidad y términos de uso: páginas públicas (sin iniciar sesión),
@@ -28,7 +27,7 @@ export function Legal({ tipo }: { tipo: "terminos" | "privacidad" }) {
             <h1 className="m-0 text-[28px] font-semibold">{titulo}</h1>
             <p className="m-0 mt-1 text-sm text-muted">Versión {VERSION_LEGAL} · actualizada el {FECHA_LEGAL}</p>
           </div>
-          <Aviso tipo="info">Borrador pendiente de revisión legal (Ley N.º 29733 y su reglamento). Responsable: {RESPONSABLE}.</Aviso>
+          <p className="m-0 rounded-card border border-border bg-card px-4 py-3 text-sm text-soft">Responsable: {RESPONSABLE}. Contacto: {CORREO_CONTACTO}.</p>
           <nav aria-label="Contenido" className="rounded-card border border-border bg-card px-4 py-2">
             <ol className="m-0 list-none p-0 text-sm">
               {secciones.map((s, i) => (

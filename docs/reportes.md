@@ -37,4 +37,4 @@ Cada persona puede enviar hasta 5 reportes por hora. Los reportes se borran con 
 
 Para responder, escribe desde el correo de FINCAL a la dirección de la consulta. Si el reporte
 describe un posible problema de seguridad o de datos, sigue el procedimiento de incidentes del
-borrador legal (sección «Qué hacer si hay un incidente»).
+documento legal de referencia (sección «Qué hacer si hay un incidente»).

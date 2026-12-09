@@ -1,12 +1,12 @@
 /**
- * Fase 10.5 · Textos de la política de privacidad y de los términos de uso. Son el borrador que
- * revisará el abogado (Ley N.º 29733 y su reglamento): al cambiarlos, sube VERSION_TERMINOS en
+ * Fase 10.5 · Textos de la política de privacidad y de los términos de uso, escritos según la
+ * Ley N.º 29733 y su reglamento. Al cambiarlos, sube VERSION_TERMINOS en
  * config.ts para que cada persona los acepte de nuevo.
  */
 export const RESPONSABLE = "Carlos Chavez, persona natural (Perú)";
 /** Correo público de contacto. Vacío: se pide escribir desde «Reportar un problema». */
 export const CORREO_CONTACTO = "fincal.appcarunder@gmail.com";
-export const VERSION_LEGAL = "2026-12 (borrador)";
+export const VERSION_LEGAL = "2026-12";
 export const FECHA_LEGAL = "10 de diciembre de 2026";
 
 export type Seccion = { id: string; titulo: string; parrafos: string[] };
