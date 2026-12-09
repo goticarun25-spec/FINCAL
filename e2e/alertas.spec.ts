@@ -3,6 +3,13 @@ import { expect, test, type Page } from "@playwright/test";
 import { abrirDemo, irA, patron, tema } from "./apoyo.ts";
 
 /**
+ * axe marca el botón «+» (target-size) cuando flota sobre otro enlace de la pantalla. En uso real
+ * ya no tapa nada: se esconde al bajar (E24) y lo de debajo queda al alcance. axe no puede saberlo,
+ * por eso aquí se excluye; en Inicio, Análisis y el simulador se revisa sin excluirlo.
+ */
+const BOTON_FLOTANTE = '[aria-label="Nuevo movimiento"]';
+
+/**
  * Centro de alertas (R11, E19, paso 7.5). Demostración: 2 avisos (pago grande del alquiler y el
  * sueldo del 15 dic en riesgo). Con una tarjeta de S/ 1,000 que vence el 5 dic: faltante urgente
  * (no se oculta) y la tarjeta por vencer.
@@ -62,7 +69,7 @@ for (const t of ["oscuro", "claro"] as const) {
     await expect(urgentes.getByRole("article").filter({ hasText: "Te faltan" }).getByRole("button", { name: "Entendido" })).toHaveCount(0);
     await expect(urgentes).toContainText(patron("BBVA vence el sáb, 5 dic · S/ 1,000"));
     await page.waitForTimeout(400);
-    const r = await new AxeBuilder({ page }).exclude('[aria-label="Nuevo movimiento"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    const r = await new AxeBuilder({ page }).exclude(BOTON_FLOTANTE).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
     await urgentes.getByRole("article").filter({ hasText: "BBVA vence" }).getByRole("link", { name: "Pagar" }).click();
     await expect(page.getByRole("dialog", { name: "Pagar BBVA" })).toBeVisible();

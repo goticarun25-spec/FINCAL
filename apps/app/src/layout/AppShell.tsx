@@ -5,6 +5,7 @@ import { useNuevoMovimiento } from "../lib/formulario.tsx";
 import { useDatos } from "../lib/datos.tsx";
 import { useCalculo } from "../lib/calculo.ts";
 import { useAlertas } from "../lib/useAlertas.ts";
+import { useOcultarAlBajar } from "../lib/useOcultarAlBajar.ts";
 
 function Logo({ compacto = false }: { compacto?: boolean }) {
   return (
@@ -87,6 +88,7 @@ function FranjaDemo() {
 
 export function AppShell() {
   const abrir = useNuevoMovimiento();
+  const [oculto, mostrar] = useOcultarAlBajar();
   return (
     <div className="flex min-h-dvh">
       <BarraLateral />
@@ -95,8 +97,9 @@ export function AppShell() {
         <FranjaDemo />
         <Outlet />
       </main>
-      <button type="button" onClick={() => abrir()} aria-label="Nuevo movimiento"
-        className="press fixed right-4 bottom-[92px] z-20 flex size-14 cursor-pointer items-center justify-center rounded-2xl border-0 bg-primary text-on-primary shadow-[0_8px_24px_rgba(0,0,0,.35)] hover:bg-primary-hover md:hidden">
+      {/* Si se enfoca con el teclado mientras está escondido, vuelve a aparecer. */}
+      <button type="button" onClick={() => abrir()} onFocus={mostrar} aria-label="Nuevo movimiento" data-oculto={oculto || undefined}
+        className="press fixed right-4 bottom-[92px] z-20 flex transition-[transform,opacity] duration-200 data-[oculto]:pointer-events-none data-[oculto]:translate-y-[150%] data-[oculto]:opacity-0 motion-reduce:transition-none size-14 cursor-pointer items-center justify-center rounded-2xl border-0 bg-primary text-on-primary shadow-[0_8px_24px_rgba(0,0,0,.35)] hover:bg-primary-hover md:hidden">
         <Icon name="mas" size={24} strokeWidth={2.4} />
       </button>
       <BarraInferior />
