@@ -1,12 +1,3 @@
-# E42 · Paso 10.3: encabezados de seguridad para toda la app (la CSP va como <meta> en index.html).
-/*
-  Strict-Transport-Security: max-age=31536000; includeSubDomains
-  X-Content-Type-Options: nosniff
-  X-Frame-Options: DENY
-  Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-  Cross-Origin-Opener-Policy: same-origin-allow-popups
-
 # El service worker y el manifiesto se revisan siempre: así llega a tiempo el aviso de versión nueva.
 /sw.js
   Cache-Control: no-cache
