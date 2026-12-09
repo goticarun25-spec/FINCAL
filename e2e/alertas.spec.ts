@@ -26,7 +26,10 @@ test("ocultar un aviso con «Entendido», verlo en ocultas y volver a mostrarlo"
   await expect(avisos.getByRole("article")).toHaveCount(1);
   if (!isMobile) await expect(contador()).toContainText("1");
 
-  await page.reload();
+  // Sigue oculta al volver (la demostración no sobrevive a recargar la página).
+  await irA(page, "Inicio");
+  await expect(page.getByRole("region", { name: "Alertas" }).getByRole("article")).toHaveCount(1);
+  await abrirAlertas(page, isMobile);
   await expect(page.getByRole("region", { name: "Avisos" }).getByRole("article")).toHaveCount(1);
   await page.getByRole("button", { name: "Ver ocultas (1)" }).click();
   await page.getByRole("button", { name: "Volver a mostrar" }).click();
