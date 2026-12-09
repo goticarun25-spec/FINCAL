@@ -1,4 +1,4 @@
-import { addDays, analysisScope, analysisTotals, endOfMonth, scopedLedger, type AnalysisTotals, type CivilDate, type CurrencyCode, type LedgerData } from "@fincal/engine";
+import { addDays, analysisScope, analysisTotals, endOfMonth, monthlySeries, realBalance, scopedLedger, type AnalysisTotals, type CivilDate, type CurrencyCode, type LedgerData, type MonthTotals } from "@fincal/engine";
 import type { Calculo } from "./calculo.ts";
 
 /** Periodos rápidos de Análisis (E26: este mes al abrir). */
@@ -68,6 +68,9 @@ export interface FilaAnalisis {
   readonly monto: bigint;
   readonly medio: string;
   readonly recurrente: boolean;
+  /** Parte del monto que son intereses o comisiones (cargo de interés o T − P de unas cuotas). */
+  readonly interes: bigint;
+  readonly origen: "cuenta" | "tarjeta" | "prestamo";
 }
 
 export interface ResultadoAnalisis {
@@ -94,6 +97,8 @@ export function analizar(calculo: Calculo, categoriaDe: ReadonlyMap<string, stri
   for (const m of ledger.movements) {
     if (m.status !== "done" || m.currency !== f.moneda || !m.doneDate || m.doneDate < f.desde || m.doneDate > f.hasta) continue;
     const plan = data.plans.find((p) => p.purchaseMovementId === m.id);
+    const interesPlan = plan ? plan.total - plan.principal : 0n;
+    const esCargo = m.direction === "expense" && (m.chargeKind === "interest" || m.chargeKind === "fee");
     const tipo = m.direction === "income" ? (m.source === "account" ? "ingreso" : "devolucion") : "gasto";
     filas.push({
       id: m.id, fecha: m.doneDate, nombre: calculo.nombres.get(m.id) || "", categoria: categoriaDe.get(m.id) ?? null, tipo,
@@ -101,6 +106,8 @@ export function analizar(calculo: Calculo, categoriaDe: ReadonlyMap<string, stri
       monto: m.amount + (plan ? plan.total - plan.principal : 0n),
       medio: m.source === "card" ? tarjetas.get(m.cardId ?? "") ?? "Tarjeta" : m.source === "liability" ? prestamos.get(m.liabilityId ?? "") ?? "Préstamo" : cuentas.get(m.accountId ?? "") ?? "",
       recurrente: m.recurringRuleId !== undefined,
+      interes: (esCargo ? m.amount : 0n) + interesPlan,
+      origen: m.source === "card" ? "tarjeta" : m.source === "liability" ? "prestamo" : "cuenta",
     });
   }
   filas.sort((a, b) => b.fecha.localeCompare(a.fecha));
@@ -121,4 +128,83 @@ export function deParametros(p: URLSearchParams, monedaBase: CurrencyCode): Filt
   if (!desde || !hasta || !fecha.test(desde) || !fecha.test(hasta) || desde > hasta) return null;
   const lista = (k: string) => (p.get(k) ? p.get(k)!.split(",").filter(Boolean) : null);
   return { desde, hasta, moneda: (p.get("moneda") as CurrencyCode | null) ?? monedaBase, cuentas: lista("cuentas"), categorias: lista("categorias") };
+}
+
+// ---------------------------------------------------------------------------
+// Gráficos (paso 8.2): todo sale de las mismas filas o del mismo libro filtrado.
+// ---------------------------------------------------------------------------
+
+export const SIN_CATEGORIA = "__sin";
+export const CARGOS = "__cargos";
+export const OTRAS = "__otras";
+
+export interface PorCategoria {
+  readonly id: string;
+  readonly monto: bigint;
+  /** Lo del periodo anterior (para la columna de diferencia). */
+  readonly anterior: bigint;
+}
+
+/** Gastos netos por categoría (gastos − devoluciones). Suma exactamente totales.expenses. */
+export function gastosPorCategoria(filas: readonly FilaAnalisis[], anteriores: readonly FilaAnalisis[]): PorCategoria[] {
+  const sumar = (fs: readonly FilaAnalisis[]) => {
+    const m = new Map<string, bigint>();
+    for (const f of fs) {
+      if (f.tipo === "ingreso") continue;
+      const id = f.categoria ?? (f.interes > 0n && f.interes === f.monto ? CARGOS : SIN_CATEGORIA);
+      m.set(id, (m.get(id) ?? 0n) + (f.tipo === "gasto" ? f.monto : -f.monto));
+    }
+    return m;
+  };
+  const ahora = sumar(filas), antes = sumar(anteriores);
+  return [...ahora].filter(([, v]) => v !== 0n).map(([id, monto]) => ({ id, monto, anterior: antes.get(id) ?? 0n }))
+    .sort((a, b) => (a.monto === b.monto ? a.id.localeCompare(b.id) : a.monto > b.monto ? -1 : 1));
+}
+
+/** E27: la dona muestra las 6 categorías más grandes y junta el resto en «Otras». */
+export function paraDona(cats: readonly PorCategoria[], n = 6): PorCategoria[] {
+  const positivas = cats.filter((c) => c.monto > 0n);
+  if (positivas.length <= n + 1) return positivas;
+  const resto = positivas.slice(n);
+  return [...positivas.slice(0, n), { id: OTRAS, monto: resto.reduce((s, c) => s + c.monto, 0n), anterior: resto.reduce((s, c) => s + c.anterior, 0n) }];
+}
+
+/** Meses de las barras: los del periodo si abarca dos o más; si no, los 6 meses que terminan en él. */
+export function mesesDeBarras(f: { desde: CivilDate; hasta: CivilDate }): { desde: string; hasta: string } {
+  const hasta = f.hasta.slice(0, 7);
+  const desde = f.desde.slice(0, 7);
+  return { desde: desde === hasta ? mesesAtras(f.hasta, 5).slice(0, 7) : desde, hasta };
+}
+
+export function barrasPorMes(calculo: Calculo, r: ResultadoAnalisis, f: FiltroAnalisis): MonthTotals[] {
+  const { desde, hasta } = mesesDeBarras(f);
+  return monthlySeries({ ledger: r.ledger, plans: calculo.input.data.plans, cards: calculo.input.data.cards, currency: f.moneda, fromMonth: desde, toMonth: hasta });
+}
+
+/** Intereses y comisiones del periodo, separados por origen (ya están dentro de los gastos). */
+export function interesesPorOrigen(filas: readonly FilaAnalisis[]): { tarjeta: bigint; prestamo: bigint; cuenta: bigint; total: bigint } {
+  const t = { tarjeta: 0n, prestamo: 0n, cuenta: 0n };
+  for (const f of filas) if (f.tipo === "gasto") t[f.origen] += f.interes;
+  return { ...t, total: t.tarjeta + t.prestamo + t.cuenta };
+}
+
+/**
+ * Saldo real de las cuentas del filtro durante el periodo (hasta hoy; lo que viene es proyección y
+ * está en Inicio). Un punto por día; por semana si el periodo pasa de 92 días.
+ */
+export function saldoDelPeriodo(calculo: Calculo, r: ResultadoAnalisis, f: FiltroAnalisis): { fecha: CivilDate; valor: bigint }[] {
+  const fin = f.hasta < calculo.hoy ? f.hasta : calculo.hoy;
+  const cuentas = r.ledger.accounts.filter((a) => a.currency === f.moneda && a.status !== "archived" && (f.cuentas ? true : a.includeInAvailable));
+  // Antes de abrir la primera cuenta no hay saldo que mostrar.
+  const apertura = cuentas.map((a) => a.openingDate).sort()[0];
+  if (!apertura) return [];
+  const inicio = apertura > f.desde ? apertura : f.desde;
+  if (fin < inicio) return [];
+  const dias = Math.round((Date.parse(fin) - Date.parse(inicio)) / 86_400_000);
+  const paso = dias > 92 ? 7 : 1;
+  const puntos: { fecha: CivilDate; valor: bigint }[] = [];
+  const valor = (d: CivilDate) => cuentas.reduce((s, a) => s + (realBalance(a, r.ledger, d) ?? 0n), 0n);
+  for (let i = 0; i <= dias; i += paso) { const d = addDays(inicio, i); puntos.push({ fecha: d, valor: valor(d) }); }
+  if (puntos.at(-1)?.fecha !== fin) puntos.push({ fecha: fin, valor: valor(fin) });
+  return puntos;
 }

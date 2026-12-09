@@ -7,7 +7,8 @@ import { Hoja } from "../components/Hoja.tsx";
 import { Segmentado } from "../components/Formulario.tsx";
 import { useCalculo, useFuente } from "../lib/calculo.ts";
 import { categorias } from "../lib/categorias.ts";
-import { aParametros, analizar, deParametros, periodoAnterior, PERIODOS, rangoDe, type FiltroAnalisis, type PeriodoRapido } from "../lib/analisis.ts";
+import { aParametros, analizar, barrasPorMes, deParametros, gastosPorCategoria, interesesPorOrigen, periodoAnterior, PERIODOS, rangoDe, saldoDelPeriodo, type FiltroAnalisis, type PeriodoRapido } from "../lib/analisis.ts";
+import { BarrasPorMes, GastosPorCategoria, InteresesYComisiones, SaldoDelPeriodo } from "../components/GraficosAnalisis.tsx";
 import { dinero, fecha } from "../lib/formato.ts";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -60,7 +61,19 @@ export function Analisis() {
   const resultado = useMemo(() => (calculo ? analizar(calculo, categoriaDe, filtro) : null), [calculo, categoriaDe, filtro.desde, filtro.hasta, filtro.moneda, filtro.cuentas?.join(), filtro.categorias?.join()]);
   const anterior = useMemo(() => (calculo ? analizar(calculo, categoriaDe, { ...filtro, ...periodoAnterior(filtro) }) : null), [calculo, categoriaDe, filtro.desde, filtro.hasta, filtro.moneda, filtro.cuentas?.join(), filtro.categorias?.join()]);
 
-  if (!calculo || !resultado || !anterior) return <div role="status" className="p-8 text-sm text-muted">Calculando…</div>;
+  const clave = [filtro.desde, filtro.hasta, filtro.moneda, filtro.cuentas?.join(), filtro.categorias?.join()].join("|");
+  const graficos = useMemo(() => {
+    if (!calculo || !resultado || !anterior) return null;
+    return {
+      meses: barrasPorMes(calculo, resultado, filtro),
+      porCategoria: gastosPorCategoria(resultado.filas, anterior.filas),
+      saldo: filtro.categorias ? [] : saldoDelPeriodo(calculo, resultado, filtro),
+      intereses: interesesPorOrigen(resultado.filas),
+    };
+  }, [resultado, anterior, clave]);
+  const infoCats = useMemo(() => new Map(cats.map((c) => [c.id, { nombre: c.nombre, color: c.color }])), [cats]);
+
+  if (!calculo || !resultado || !anterior || !graficos) return <div role="status" className="p-8 text-sm text-muted">Calculando…</div>;
   const m: CurrencyCode = filtro.moneda;
   const t = resultado.totales;
   const monedas = [...new Set(calculo.input.data.accounts.map((a) => a.currency))];
@@ -117,10 +130,18 @@ export function Analisis() {
         <Cifra titulo="Diferencias de conciliación" valor={dinero(t.reconciliationDifferences, m)} color="text-muted"
           sub={filtro.categorias ? "no aplica con categorías" : "no se suman a los gastos"} />
       </section>
-      {t.interestAndFees > 0n && <p className="num m-0 -mt-3 text-xs text-muted">Los gastos incluyen {dinero(t.interestAndFees, m)} de intereses y comisiones.</p>}
 
       <div className="rise grid grid-cols-2 gap-2 sm:max-w-md">
         <Link to={`/movimientos?${aParametros(filtro)}`} className="press flex min-h-11 items-center justify-center rounded-control border border-border text-sm font-medium text-text">Ver estos movimientos ({resultado.filas.length})</Link>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start">
+        <BarrasPorMes meses={graficos.meses} moneda={m} />
+        <GastosPorCategoria porCategoria={graficos.porCategoria} total={t.expenses} moneda={m} cats={infoCats} filtro={filtro} nombreAnterior={nombreAnt} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start">
+        <SaldoDelPeriodo puntos={graficos.saldo} moneda={m} />
+        <InteresesYComisiones datos={graficos.intereses} moneda={m} periodo={nombrePeriodo(filtro.desde, filtro.hasta)} />
       </div>
 
       {verCategorias && (

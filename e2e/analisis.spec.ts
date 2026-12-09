@@ -1,5 +1,6 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { abrirDemo, irA, patron } from "./apoyo.ts";
+import { abrirDemo, irA, patron, tema } from "./apoyo.ts";
 
 /**
  * Análisis (paso 8.1) con la demostración: en diciembre hay dos gastos realizados, Supermercado
@@ -34,3 +35,39 @@ test("totales de este mes, filtro por categoría y los mismos totales en Movimie
   await page.getByRole("button", { name: "Mes anterior" }).click();
   await expect(totales).toContainText(patron("GastosS/ 0"));
 });
+
+test("gráficos: barras por mes, categorías que suman los gastos y vista como tabla", async ({ page }) => {
+  await abrirDemo(page);
+  await irA(page, "Análisis");
+  const barras = page.getByRole("region", { name: "Ingresos y gastos por mes" });
+  await expect(barras.getByRole("img")).toHaveAttribute("aria-label", /diciembre 2026: ingresos S\/\s0(\.00)?, gastos S\/\s230/);
+  await barras.getByRole("button", { name: "Ver como tabla" }).click();
+  await expect(barras.getByRole("row", { name: /diciembre 2026/ })).toContainText(patron("S/ 0S/ 230−S/ 230"));
+  await expect(barras.getByRole("row")).toHaveCount(7); // encabezado + 6 meses
+
+  const cats = page.getByRole("region", { name: "Gastos por categoría" });
+  const lista = cats.getByRole("list", { name: "Lista de categorías" });
+  await expect(lista.getByRole("listitem")).toHaveCount(2);
+  await expect(lista.getByRole("listitem").first()).toContainText(patron("Alimentación65 %S/ 150+S/ 150"));
+  await expect(lista.getByRole("listitem").nth(1)).toContainText(patron("Restaurantes y delivery35 %S/ 80+S/ 80"));
+  await expect(cats.getByRole("img")).toContainText(patron("S/ 230"));
+
+  await expect(page.getByRole("region", { name: "Intereses y comisiones" })).toContainText("No pagaste intereses ni comisiones");
+  await expect(page.getByRole("region", { name: "Saldo durante el periodo" }).getByRole("img")).toHaveAttribute("aria-label", /terminó en S\/\s4,250/);
+
+  // Tocar una categoría abre sus movimientos.
+  await lista.getByRole("link", { name: /Restaurantes y delivery/ }).click();
+  await expect(page.getByRole("region", { name: "Movimientos (1)" })).toContainText("Almuerzo");
+});
+
+for (const t of ["oscuro", "claro"] as const) {
+  test(`análisis sin problemas de accesibilidad (tema ${t})`, async ({ page }) => {
+    await tema(page, t);
+    await abrirDemo(page);
+    await irA(page, "Análisis");
+    await expect(page.getByRole("region", { name: "Gastos por categoría" })).toBeVisible();
+    await page.waitForTimeout(400);
+    const r = await new AxeBuilder({ page }).exclude('[aria-label="Nuevo movimiento"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  });
+}
