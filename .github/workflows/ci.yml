@@ -30,6 +30,10 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Revisar tipos de la app
         run: npx tsc -p apps/app/tsconfig.json
+      - name: Ningún secreto en el repositorio
+        run: bash scripts/buscar-secretos.sh
+      - name: Dependencias sin fallas de seguridad altas o críticas (las que llegan a la app)
+        run: npm audit --omit=dev --audit-level=high
       - name: Cifrado de las copias de seguridad (ida y vuelta con una llave de prueba)
         run: bash scripts/probar-copias.sh
       - name: Pruebas de las funciones del servidor (sin Deno)

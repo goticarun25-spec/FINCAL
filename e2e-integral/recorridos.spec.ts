@@ -81,3 +81,37 @@ test("eliminar la cuenta borra la persona y sus datos del servidor, y no toca a 
   expect((await admin.from("accounts").select("id").eq("user_id", uid)).data).toEqual([]);
   expect((await admin.from("accounts").select("id").eq("user_id", uidOtro)).data?.length).toBe(1);
 });
+
+test("seguridad: sin sesión no se lee nada y una persona no ve los datos de otra", async ({ page, request }) => {
+  const url = process.env.SUPABASE_URL_LOCAL!, anon = process.env.SUPABASE_ANON_LOCAL!;
+  const correo = correoNuevo("seguridad");
+  await registrar(page, correo);
+  const uid = await confirmar(correo);
+  await entrar(page, correo);
+  await bienvenida(page);
+  await expect.poll(async () => (await admin.from("accounts").select("id").eq("user_id", uid)).data?.length, { timeout: 30_000 }).toBe(1);
+
+  // Sin sesión (solo la llave pública): ninguna fila.
+  const sinSesion = await request.get(`${url}/rest/v1/accounts?select=id`, { headers: { apikey: anon, Authorization: `Bearer ${anon}` } });
+  expect(sinSesion.ok() ? await sinSesion.json() : []).toEqual([]);
+
+  // Otra persona con su propia sesión: no ve las cuentas ajenas.
+  const otro = correoNuevo("intruso");
+  await admin.auth.admin.createUser({ email: otro, password: "Fincal-Intruso-2026-x9", email_confirm: true });
+  const login = await request.post(`${url}/auth/v1/token?grant_type=password`, { headers: { apikey: anon }, data: { email: otro, password: "Fincal-Intruso-2026-x9" } });
+  const token = (await login.json()).access_token as string;
+  const ajenas = await request.get(`${url}/rest/v1/accounts?select=id&user_id=eq.${uid}`, { headers: { apikey: anon, Authorization: `Bearer ${token}` } });
+  expect(await ajenas.json()).toEqual([]);
+  const escribir = await request.patch(`${url}/rest/v1/accounts?user_id=eq.${uid}`, { headers: { apikey: anon, Authorization: `Bearer ${token}`, Prefer: "return=representation" }, data: { name: "hackeada" } });
+  expect(escribir.ok() ? await escribir.json() : []).toEqual([]);
+  expect((await admin.from("accounts").select("name").eq("user_id", uid)).data?.[0]?.name).toBe("Cuenta sueldo");
+
+  // Funciones: sin sesión no hacen nada.
+  for (const f of ["delete-account", "push-test"]) {
+    const r = await request.post(`${url}/functions/v1/${f}`, { headers: { apikey: anon } });
+    expect(r.status(), f).toBeGreaterThanOrEqual(400);
+  }
+  const canje = await request.post(`${url}/functions/v1/sesion-nativa`, { headers: { apikey: anon }, data: { accion: "canjear", codigo: "a".repeat(43), verificador: "b".repeat(43) } });
+  expect(canje.status()).toBe(400);
+  expect((await admin.auth.admin.getUserById(uid)).data.user).not.toBeNull();
+});

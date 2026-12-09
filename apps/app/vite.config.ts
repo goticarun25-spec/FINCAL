@@ -50,9 +50,44 @@ function serviceWorker(): Plugin {
   };
 }
 
+/**
+ * E42 · Paso 10.3: política de seguridad de contenido (CSP) en la página compilada. Solo permite
+ * los scripts de la propia app (y el script en línea del tema, por su huella SHA-256), la
+ * verificación de seguridad de Cloudflare y las conexiones a Supabase y a la revisión de
+ * contraseñas filtradas. Va como <meta> para que valga igual en la web, en las pruebas y en las
+ * apps de Android e iOS. Lo que una <meta> no cubre (marcos) va en public/_headers.
+ */
+function politicaDeSeguridad(): Plugin {
+  return {
+    name: "fincal-csp",
+    apply: "build",
+    transformIndexHtml(html) {
+      const publico = JSON.parse(readFileSync(join(AQUI, "..", "..", "config", "supabase-publico.json"), "utf8")) as { url: string };
+      const supabase = new URL(process.env.VITE_SUPABASE_URL || publico.url);
+      const ws = `${supabase.protocol === "https:" ? "wss:" : "ws:"}//${supabase.host}`;
+      const huellas = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash("sha256").update(m[1]!).digest("base64")}'`);
+      const csp = [
+        "default-src 'self'",
+        `script-src 'self' ${huellas.join(" ")} https://challenges.cloudflare.com`,
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "font-src 'self'",
+        `connect-src 'self' ${supabase.origin} ${ws} https://api.pwnedpasswords.com https://challenges.cloudflare.com`,
+        "frame-src https://challenges.cloudflare.com",
+        "worker-src 'self'",
+        "manifest-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+      ].join("; ");
+      return html.replace("<head>", `<head>\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`);
+    },
+  };
+}
+
 // El motor usa bigint: se compila para navegadores de 2022 en adelante.
 export default defineConfig({
-  plugins: [react(), tailwindcss(), serviceWorker()],
+  plugins: [react(), tailwindcss(), serviceWorker(), politicaDeSeguridad()],
   build: { target: "es2022", sourcemap: true },
   server: { port: 5173 },
 });
