@@ -58,7 +58,7 @@ jobs:
             echo "Las llaves ya existían: no se cambian."
           fi
           if [ -f "$ARCHIVO" ]; then
-            supabase secrets set --project-ref "$SUPABASE_PROJECT_ID" --env-file "$ARCHIVO" >/dev/null
+            supabase secrets set --project-ref "$SUPABASE_PROJECT_ID" --env-file "$ARCHIVO" --yes >/dev/null
             # El secreto del proceso diario también va al Vault de la base, para pg_cron.
             grep '^FINCAL_CRON_SECRET=' "$ARCHIVO" | cut -d= -f2- > "$RUNNER_TEMP/cron.txt"
             rm -f "$ARCHIVO"
