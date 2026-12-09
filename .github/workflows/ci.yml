@@ -95,3 +95,37 @@ jobs:
         run: npm run test:data
       - name: Las mismas pruebas de sincronización con la base IndexedDB de la app web
         run: npm run test:data:idb
+
+  # E35 · Paso 9.5: APK de prueba (sin firmar para tiendas) que se descarga desde GitHub Actions.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ¿Ya existe el proyecto de Android?
+        id: hay
+        run: if [ -d apps/app/android ]; then echo "si=true" >> "$GITHUB_OUTPUT"; else echo "::notice::Aún no hay proyecto de Android."; fi
+      - uses: actions/setup-node@v4
+        if: steps.hay.outputs.si == 'true'
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        if: steps.hay.outputs.si == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Instalar dependencias
+        if: steps.hay.outputs.si == 'true'
+        run: npm install --no-audit --no-fund
+      - name: Compilar la app web y copiarla al proyecto
+        if: steps.hay.outputs.si == 'true'
+        run: npm run build:app && cd apps/app && npx cap sync android
+      - name: Compilar el APK de prueba
+        if: steps.hay.outputs.si == 'true'
+        working-directory: apps/app/android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: steps.hay.outputs.si == 'true'
+        with:
+          name: FINCAL-android-prueba
+          path: apps/app/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

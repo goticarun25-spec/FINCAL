@@ -1,0 +1,16 @@
+{
+  "appId": "pe.fincal.app",
+  "appName": "FINCAL",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "launchAutoHide": true,
+      "backgroundColor": "#0B0F0E",
+      "showSpinner": false
+    }
+  }
+}

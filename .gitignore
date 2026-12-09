@@ -8,3 +8,14 @@ coverage/
 supabase/tests/20_paridad_saldos.sql
 playwright-report/
 test-results/
+
+# Capacitor: lo que se vuelve a generar en cada compilación.
+apps/app/android/app/build/
+apps/app/android/.gradle/
+apps/app/android/build/
+apps/app/android/local.properties
+apps/app/android/app/src/main/assets/public/
+apps/app/ios/App/App/public/
+apps/app/ios/App/build/
+apps/app/ios/App/Pods/
+apps/app/ios/DerivedData/

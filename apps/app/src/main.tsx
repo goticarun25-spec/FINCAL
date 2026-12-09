@@ -1,3 +1,4 @@
+import { esNativa } from "./lib/nativo.ts";
 import { registrarServiceWorker } from "./lib/actualizacion.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -28,7 +29,8 @@ import { EleccionProvider } from "./lib/eleccion.tsx";
 import { Movimientos } from "./pages/Movimientos.tsx";
 
 // E29: la app se guarda para abrir sin conexión (solo en la versión compilada).
-if (import.meta.env.PROD) registrarServiceWorker();
+// En Android e iOS la app ya está en el teléfono: no hace falta.
+if (import.meta.env.PROD && !esNativa()) registrarServiceWorker();
 
 const raiz = document.getElementById("root");
 if (!raiz) throw new Error("Falta el elemento #root");

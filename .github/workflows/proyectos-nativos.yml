@@ -1,0 +1,53 @@
+name: Proyectos Android e iOS
+
+# E33 · Paso 9.5. Genera, una sola vez, los proyectos nativos de Capacitor (android/ e ios/) con
+# sus iconos y pantallas de inicio, y los sube a la misma rama para revisarlos en el PR. Corre en
+# macOS porque el proyecto de iOS se prepara con las herramientas de Apple. Si los proyectos ya
+# existen, solo los sincroniza con la app web (cap sync) y vuelve a generar los iconos.
+on:
+  push:
+    paths:
+      - ".github/workflows/proyectos-nativos.yml"
+      - "apps/app/capacitor.config.json"
+      - "apps/app/assets/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: proyectos-nativos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generar:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+      - name: Compilar la app web
+        run: npm run build:app
+      - name: Crear los proyectos que falten
+        working-directory: apps/app
+        run: |
+          [ -d android ] || npx cap add android
+          [ -d ios ] || npx cap add ios
+          npx cap sync
+      - name: Iconos y pantallas de inicio desde apps/app/assets
+        working-directory: apps/app
+        run: |
+          npx --yes @capacitor/assets@3 generate --android --ios \
+            --iconBackgroundColor '#16A36A' --iconBackgroundColorDark '#16A36A' \
+            --splashBackgroundColor '#E8EDEA' --splashBackgroundColorDark '#0B0F0E'
+      - name: Subir los proyectos a la rama
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/app/android apps/app/ios
+          if git diff --cached --quiet; then echo "Sin cambios en los proyectos nativos."; exit 0; fi
+          git commit -m "Proyectos Android e iOS de Capacitor (generados por el flujo «Proyectos Android e iOS»)"
+          git push

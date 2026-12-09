@@ -1,3 +1,4 @@
+import { esNativa } from "./nativo.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 /**
@@ -32,6 +33,7 @@ const TREINTA_DIAS = 30 * 86_400_000;
 
 export function esInstalada(): boolean {
   if (typeof window === "undefined") return false;
+  if (esNativa()) return true;
   const nav = navigator as Navigator & { standalone?: boolean };
   return nav.standalone === true || window.matchMedia?.("(display-mode: standalone)").matches === true;
 }
