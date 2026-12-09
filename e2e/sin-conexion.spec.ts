@@ -22,8 +22,19 @@ test("sin conexión: avisa, y la app vuelve a abrir y navega sin red", async ({ 
   await expect(aviso).toContainText("La demostración sigue funcionando.");
 
   // Recargar sin red: la abre el service worker, con su letra propia (sin Google Fonts).
+  const fallos: string[] = [];
+  page.on("requestfailed", (r) => fallos.push(`${r.url()} ${r.failure()?.errorText}`));
+  page.on("console", (m) => { if (m.type() === "error") fallos.push(`consola: ${m.text()}`); });
+  page.on("pageerror", (e) => fallos.push(`error: ${e.message}`));
   await page.reload();
-  const texto = async () => `${page.url()} → ${(await page.locator("body").innerText()).slice(0, 400)}`;
+  const texto = async () => {
+    const cache = await page.evaluate(async () => {
+      const r: string[] = [String(navigator.serviceWorker.controller?.scriptURL)];
+      for (const k of await caches.keys()) r.push(`${k}: ${(await (await caches.open(k)).keys()).map((q) => new URL(q.url).pathname).join(" ")}`);
+      return r.join(" | ");
+    }).catch((e) => String(e));
+    return `${page.url()} → «${(await page.locator("body").innerText()).slice(0, 200)}» · ${cache} · ${fallos.join(" ; ")}`;
+  };
   await expect(page.getByRole("heading", { level: 1 }), await page.waitForTimeout(1500).then(texto)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sin conexión." })).toBeVisible();
   expect(await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('600 16px "Inter"'); })).toBe(true);
