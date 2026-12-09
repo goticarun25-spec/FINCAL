@@ -7,7 +7,7 @@ import { Link, useSearchParams } from "react-router";
 import { useCalculo, useFuente } from "../lib/calculo.ts";
 import { useDatos } from "../lib/datos.tsx";
 import { useAviso } from "../lib/aviso.tsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { computeSnapshot, type ReserveConfig } from "@fincal/engine";
 import { leerImporte } from "@fincal/data";
 import { Aviso, Segmentado } from "../components/Formulario.tsx";
@@ -16,6 +16,8 @@ import { descargar } from "../lib/csv.ts";
 import { zipDeDatos } from "../lib/exportar.ts";
 import { EliminarCuenta } from "../components/EliminarCuenta.tsx";
 import { Notificaciones } from "../components/Notificaciones.tsx";
+import { esNativa } from "../lib/nativo.ts";
+import { biometriaDisponible, bloqueoActivo, guardarBloqueo, verificar } from "../lib/bloqueo.ts";
 
 const OPCIONES: { valor: Tema; nombre: string; ayuda: string; vista: [string, string] }[] = [
   { valor: "automatico", nombre: "Automático", ayuda: "Sigue el ajuste de tu celular o computadora: claro de día y oscuro de noche, si así lo tienes configurado.", vista: ["#e8edea", "#0b0f0e"] },
@@ -162,6 +164,7 @@ export function Ajustes() {
         <SesionAjustes />
       </div>
       <Notificaciones />
+      {esNativa() && <SeguridadTelefono />}
       <Privacidad />
     </Pagina>
   );
@@ -213,6 +216,35 @@ function Privacidad() {
         </button>
       </div>
       {eliminar && <EliminarCuenta onCerrar={() => setEliminar(false)} />}
+    </section>
+  );
+}
+
+/** App nativa (E34): pedir Face ID, huella o el código del teléfono al abrir FINCAL. Viene apagado. */
+function SeguridadTelefono() {
+  const [activo, setActivo] = useState(bloqueoActivo);
+  const [nombre, setNombre] = useState("Face ID o huella");
+  const [aviso, setAviso] = useState<string | null>(null);
+  useEffect(() => { void biometriaDisponible().then((b) => setNombre(b.nombre)); }, []);
+  const cambiar = async () => {
+    setAviso(null);
+    if (activo) { guardarBloqueo(false); setActivo(false); return; }
+    // Se confirma una vez antes de activarlo, para no quedar fuera por error.
+    if (!(await verificar())) return setAviso("No se pudo verificar. Revisa que el teléfono tenga Face ID, huella o código configurado.");
+    guardarBloqueo(true);
+    setActivo(true);
+  };
+  return (
+    <section aria-labelledby="seguridad-tel" className="rise flex max-w-xl flex-col gap-3">
+      <h2 id="seguridad-tel" className="m-0 text-base font-semibold">Seguridad del teléfono</h2>
+      <button type="button" role="switch" aria-checked={activo} onClick={() => void cambiar()}
+        className="press flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-card border border-border bg-card px-4 py-3 text-left text-text">
+        <span className="flex flex-col"><span className="text-sm font-medium">Pedir {nombre} al abrir</span>
+          <span className="text-xs text-muted">También al volver a FINCAL después de un minuto fuera. Si falla, puedes usar el código del teléfono.</span></span>
+        <span aria-hidden="true" className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 ${activo ? "bg-primary" : "bg-border-strong"}`}><span className={`size-5 rounded-full bg-white transition-transform ${activo ? "translate-x-5" : ""}`} /></span>
+      </button>
+      {aviso && <p role="alert" className="m-0 text-[13px] text-expense">{aviso}</p>}
+      <p className="m-0 text-xs text-muted">Tus datos ya están cifrados en este teléfono; esto agrega un paso al abrir la app.</p>
     </section>
   );
 }

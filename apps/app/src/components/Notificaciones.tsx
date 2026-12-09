@@ -3,6 +3,9 @@ import { useFuente } from "../lib/calculo.ts";
 import { useEnLinea } from "../lib/conexion.ts";
 import { activar, desactivar, guardar, leerPreferencias, PREFERENCIAS_INICIALES, probar, soporte, textoHora, type PreferenciasAvisos } from "../lib/avisos.ts";
 import { Icon } from "./Icon.tsx";
+import { esNativa } from "../lib/nativo.ts";
+import { useCalculo } from "../lib/calculo.ts";
+import { apagar, avisoDePrueba, guardarConfig, leerConfig, pedirPermiso, reprogramar, type ConfigLocal } from "../lib/avisosLocales.ts";
 
 function Interruptor({ titulo, sub, activo, onCambio, deshabilitado = false }: { titulo: string; sub: string; activo: boolean; onCambio: () => void; deshabilitado?: boolean }) {
   return (
@@ -21,8 +24,55 @@ const TIPOS: { clave: keyof Omit<PreferenciasAvisos, "hora">; titulo: string; su
   { clave: "hoy", titulo: "Pagos del día", sub: "Lo que vence hoy, cada mañana." },
 ];
 
-/** Ajustes → Notificaciones (E31): avisos push en este dispositivo, apagados hasta activarlos. */
+/** Ajustes → Notificaciones: push en la web (E31), programados en el teléfono en la app nativa (E32). */
 export function Notificaciones() {
+  return esNativa() ? <NotificacionesNativas /> : <NotificacionesWeb />;
+}
+
+/** App nativa: mismas opciones; se guardan en el teléfono y se programan ahí, sin servidor. */
+function NotificacionesNativas() {
+  const calculo = useCalculo();
+  const [c, setC] = useState<ConfigLocal>(leerConfig);
+  const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
+  const aplicar = async (nuevo: ConfigLocal, ok?: string) => {
+    setMensaje(null);
+    if (nuevo.activo && !c.activo && !(await pedirPermiso())) {
+      return setMensaje({ tipo: "error", texto: "Los avisos están bloqueados para FINCAL. Actívalos en los ajustes del teléfono." });
+    }
+    setC(nuevo);
+    guardarConfig(nuevo);
+    if (!nuevo.activo) await apagar();
+    else if (calculo) await reprogramar(calculo, nuevo);
+    if (ok) setMensaje({ tipo: "ok", texto: ok });
+  };
+  return (
+    <section aria-labelledby="notificaciones" className="rise flex max-w-xl flex-col gap-3">
+      <h2 id="notificaciones" className="m-0 text-base font-semibold">Notificaciones</h2>
+      <div className="flex flex-col rounded-card border border-border bg-card px-4 py-2">
+        <Interruptor titulo="Avisos en este teléfono" sub={c.activo ? `Cada día a las ${textoHora(c.hora)}, solo si hay algo que avisar.` : "Te pediremos permiso al activarlos."}
+          activo={c.activo} onCambio={() => void aplicar({ ...c, activo: !c.activo }, c.activo ? "Avisos desactivados." : "Listo: los avisos quedaron activados.")} />
+        {c.activo && <>
+          {TIPOS.map((t) => <Interruptor key={t.clave} titulo={t.titulo} sub={t.sub} activo={c[t.clave]} onCambio={() => void aplicar({ ...c, [t.clave]: !c[t.clave] })} />)}
+          <label className="flex min-h-14 items-center gap-3 border-t border-border py-2.5 text-[15px]">
+            <span className="flex-1">Hora de los avisos</span>
+            <select value={c.hora} onChange={(e) => void aplicar({ ...c, hora: Number(e.target.value) })}
+              className="num min-h-11 min-w-28 rounded-control border border-border bg-surface px-2 text-[15px] text-text">
+              {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{textoHora(h)}</option>)}
+            </select>
+          </label>
+          <button type="button" onClick={() => void avisoDePrueba().then(() => setMensaje({ tipo: "ok", texto: "Aviso de prueba programado: llega en unos segundos." }))}
+            className="press mb-2 flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control border border-border bg-transparent text-sm font-medium text-text">
+            <Icon name="campana" size={16} className="text-muted" />Enviar un aviso de prueba
+          </button>
+        </>}
+      </div>
+      {mensaje && <p role={mensaje.tipo === "error" ? "alert" : "status"} className={`m-0 text-[13px] ${mensaje.tipo === "error" ? "text-expense" : "text-income"}`}>{mensaje.texto}</p>}
+      <p className="m-0 text-xs text-muted">Se programan en este teléfono y funcionan sin conexión. Nunca muestran montos, por si alguien ve tu pantalla.</p>
+    </section>
+  );
+}
+
+function NotificacionesWeb() {
   const { demo } = useFuente();
   const enLinea = useEnLinea();
   const s = soporte();

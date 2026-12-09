@@ -8,6 +8,9 @@ import { useAlertas } from "../lib/useAlertas.ts";
 import { useOcultarAlBajar } from "../lib/useOcultarAlBajar.ts";
 import { InstalarLateral } from "../components/Instalar.tsx";
 import { AvisoSinConexion, AvisoVersionNueva } from "../components/AvisosApp.tsx";
+import { AvisosLocales } from "../components/AvisosLocales.tsx";
+import { Bloqueo } from "../components/Bloqueo.tsx";
+import { esNativa } from "../lib/nativo.ts";
 
 function Logo({ compacto = false }: { compacto?: boolean }) {
   return (
@@ -92,6 +95,7 @@ function FranjaDemo() {
 export function AppShell() {
   const abrir = useNuevoMovimiento();
   const [oculto, mostrar] = useOcultarAlBajar();
+  const nativa = esNativa();
   return (
     <div className="flex min-h-dvh">
       <BarraLateral />
@@ -108,6 +112,7 @@ export function AppShell() {
       </button>
       <BarraInferior />
       <AvisoVersionNueva />
+      {nativa && <><AvisosLocales /><Bloqueo /></>}
     </div>
   );
 }

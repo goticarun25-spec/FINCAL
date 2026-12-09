@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { todayInTimeZone } from "@fincal/engine";
-import { IndexedDbStore, PendingChangesError, Repository, Synchronizer, generarOcurrencias, supabaseTransport, uuidv7, type SyncReport } from "@fincal/data";
+import { IndexedDbStore, PendingChangesError, Repository, SqliteStore, Synchronizer, generarOcurrencias, supabaseTransport, uuidv7, type LocalStore, type SyncReport } from "@fincal/data";
+import { esNativa, plataforma } from "./nativo.ts";
 import { supabase } from "./supabase.ts";
 import { useSesion } from "./auth.tsx";
 import { VERSION_TERMINOS } from "./config.ts";
@@ -34,7 +35,7 @@ function idDispositivo(): string {
   try {
     const guardado = localStorage.getItem(CLAVE_DISPOSITIVO);
     if (guardado) return guardado;
-    const nuevo = `web-${uuidv7(Date.now()).slice(-12)}`;
+    const nuevo = `${esNativa() ? plataforma() : "web"}-${uuidv7(Date.now()).slice(-12)}`;
     localStorage.setItem(CLAVE_DISPOSITIVO, nuevo);
     return nuevo;
   } catch {
@@ -65,7 +66,11 @@ export function DatosProvider({ children }: { children: ReactNode }) {
       return;
     }
     let vivo = true;
-    IndexedDbStore.open(indexedDB, userId, idDispositivo()).then(async (store) => {
+    // E34: en Android e iOS, SQLite cifrado; en el navegador, IndexedDB. Mismo contrato.
+    const abrir: Promise<LocalStore> = esNativa()
+      ? import("./sqliteNativo.ts").then(({ fabricaNativa }) => SqliteStore.open(fabricaNativa, userId, idDispositivo()))
+      : IndexedDbStore.open(indexedDB, userId, idDispositivo());
+    abrir.then(async (store) => {
       if (!vivo) return;
       const r = new Repository(store);
       // Registra la aceptación de términos hecha al crear la cuenta con correo.
