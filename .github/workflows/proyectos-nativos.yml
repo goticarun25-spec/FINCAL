@@ -1,9 +1,10 @@
 name: Proyectos Android e iOS
 
 # E33 · Paso 9.5. Genera, una sola vez, los proyectos nativos de Capacitor (android/ e ios/) con
-# sus iconos y pantallas de inicio, y los sube a la misma rama para revisarlos en el PR. Corre en
-# macOS porque el proyecto de iOS se prepara con las herramientas de Apple. Si los proyectos ya
+# sus iconos y pantallas de inicio, y los sube a la misma rama para revisarlos en el PR. Si los proyectos ya
 # existen, solo los sincroniza con la app web (cap sync) y vuelve a generar los iconos.
+# Corre en Linux: el proyecto de iOS usa Swift Package Manager (CocoaPods quedó en solo lectura),
+# que no necesita las herramientas de Apple para prepararse. Se compila después en una Mac.
 on:
   push:
     paths:
@@ -21,7 +22,7 @@ concurrency:
 
 jobs:
   generar:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,7 +36,7 @@ jobs:
         working-directory: apps/app
         run: |
           [ -d android ] || npx cap add android
-          [ -d ios ] || npx cap add ios
+          [ -d ios ] || npx cap add ios --packagemanager SPM
           npx cap sync
       - name: Iconos y pantallas de inicio desde apps/app/assets
         working-directory: apps/app
