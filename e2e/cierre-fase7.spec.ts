@@ -6,7 +6,7 @@ import { abrirDemo, irA, tema } from "./apoyo.ts";
 async function revisar(page: Page, donde: string) {
   await page.waitForTimeout(350);
   // El botón flotante «+» queda fuera: axe lo marca por superponerse a lo que tenga debajo (ver informe).
-  const r = await new AxeBuilder({ page }).exclude('[aria-label="Nuevo movimiento"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   const detalle = r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 4).map((n) => `${n.target.join(" ")} ${n.failureSummary?.split("\n")[1] ?? ""}`).join(" | ")}`);
   expect(detalle, `${donde}:\n${detalle.join("\n")}`).toEqual([]);
 }
