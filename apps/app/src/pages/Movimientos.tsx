@@ -1,3 +1,6 @@
+import { useSearchParams } from "react-router";
+import { MovimientosDelFiltro } from "../components/MovimientosDelFiltro.tsx";
+import { deParametros } from "../lib/analisis.ts";
 import { useMemo, useState } from "react";
 import { addDays, type CivilDate } from "@fincal/engine";
 import { Cabecera } from "../components/Cabecera.tsx";
@@ -92,6 +95,15 @@ function Chip({ activo, children, onClick }: { activo: boolean; children: React.
 }
 
 export function Movimientos() {
+  // Con un filtro de Análisis en la dirección se muestra esa vista (mismas filas, misma suma).
+  const [params] = useSearchParams();
+  const calculoBase = useCalculo();
+  const filtroAnalisis = calculoBase ? deParametros(params, calculoBase.input.options.baseCurrency) : null;
+  if (filtroAnalisis) return <MovimientosDelFiltro filtro={filtroAnalisis} />;
+  return <MovimientosDelMes />;
+}
+
+function MovimientosDelMes() {
   const mesHoy = new Date().toISOString().slice(0, 7);
   const [mesElegido, setMes] = useState<string | null>(null);
   const [pestana, setPestana] = useState<Pestana>("pagar");

@@ -14,14 +14,6 @@ export function AbrirNuevoMovimiento() {
   }, [abrir, navegar]);
   return null;
 }
-export function Analisis() {
-  return (
-    <Pagina>
-      <Cabecera titulo="Análisis" />
-      <EnConstruccion fase="fase 8" queMostrara="Ingresos contra gastos por mes, gastos por categoría y tu ahorro del periodo." />
-    </Pagina>
-  );
-}
 export function NoEncontrada() {
   return (
     <Pagina>
