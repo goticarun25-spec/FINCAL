@@ -57,3 +57,8 @@ verify_jwt = true
 
 [functions.push-daily]
 verify_jwt = false
+
+# Inicio de sesión de la app nativa (E37): «crear» valida la sesión dentro de la función y
+# «canjear» llega sin sesión (la protege el verificador PKCE).
+[functions.sesion-nativa]
+verify_jwt = false

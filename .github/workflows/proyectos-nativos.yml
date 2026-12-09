@@ -11,6 +11,7 @@ on:
       - ".github/workflows/proyectos-nativos.yml"
       - "apps/app/capacitor.config.json"
       - "apps/app/assets/**"
+      - "apps/app/package.json"
   workflow_dispatch:
 
 permissions:

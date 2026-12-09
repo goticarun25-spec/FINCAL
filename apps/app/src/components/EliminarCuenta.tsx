@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { Browser } from "@capacitor/browser";
+import { esNativa } from "../lib/nativo.ts";
+import { ORIGEN_WEB } from "../lib/sesionNativa.ts";
 import { useNavigate, useSearchParams } from "react-router";
 import { Hoja } from "./Hoja.tsx";
 import { Icon } from "./Icon.tsx";
@@ -20,6 +23,18 @@ const campo = "min-h-12 rounded-control border border-border bg-card px-3 text-b
  * exigir esa confirmación reciente; después se borran también los datos de este dispositivo.
  */
 export function EliminarCuenta({ onCerrar }: { onCerrar: () => void }) {
+  // En la app nativa la verificación de seguridad solo funciona en la página web (E37).
+  if (esNativa()) return (
+    <Hoja titulo="Eliminar mi cuenta" onCerrar={onCerrar}>
+      <p className="m-0 text-sm text-muted">Para confirmar tu identidad, la cuenta se elimina en la página de FINCAL, en el navegador del teléfono. Ahí verás los mismos pasos.</p>
+      <button type="button" onClick={() => void Browser.open({ url: `${ORIGEN_WEB}/ajustes?eliminar=1` })}
+        className="press min-h-[52px] cursor-pointer rounded-control border-0 bg-expense font-semibold text-white">Continuar en el navegador</button>
+    </Hoja>
+  );
+  return <EliminarCuentaWeb onCerrar={onCerrar} />;
+}
+
+function EliminarCuentaWeb({ onCerrar }: { onCerrar: () => void }) {
   const { session } = useSesion();
   const { cerrarSesion } = useDatos();
   const { fuente } = useFuente();

@@ -42,3 +42,9 @@ reset role;
 
 delete from auth.users where id = 'a5222222-0000-4000-8000-000000000002';
 select tests.eq((select count(*) from public.push_subscriptions), 0::bigint, 'Push: se borran con la cuenta');
+
+-- Inicio de sesión de la app nativa (E37): la tabla de códigos no es accesible desde la app.
+select tests.act_as('a5111111-0000-4000-8000-000000000001');
+select tests.throws($$select * from public.native_handoffs$$, '42501', 'Sesión nativa: nadie lee los códigos con su sesión');
+select tests.throws($$insert into public.native_handoffs (code_hash, user_id, challenge, expires_at) values (repeat('a', 43), auth.uid(), repeat('b', 43), now())$$, '42501', 'Sesión nativa: nadie crea códigos con su sesión');
+reset role;

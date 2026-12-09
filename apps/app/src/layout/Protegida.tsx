@@ -1,3 +1,5 @@
+import { esNativa } from "../lib/nativo.ts";
+import { retoPendiente } from "../lib/sesionNativa.ts";
 import type { ReactNode } from "react";
 import { Navigate } from "react-router";
 import { useSesion } from "../lib/auth.tsx";
@@ -16,5 +18,7 @@ export function Protegida({ children }: { children: ReactNode }) {
   if (!session) return <Navigate to="/login" replace />;
   if (recuperando) return <Navigate to="/nueva-contrasena" replace />;
   if (faltaSegundoFactor) return <Navigate to="/mfa" replace />;
+  // E37: si este inicio de sesión lo pidió la app del teléfono, se vuelve a ella.
+  if (!esNativa() && retoPendiente()) return <Navigate to="/app-nativa" replace />;
   return <>{children}</>;
 }
