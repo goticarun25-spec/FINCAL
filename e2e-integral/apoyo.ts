@@ -34,7 +34,8 @@ export async function confirmar(correo: string): Promise<string> {
 export async function entrar(page: Page, correo: string): Promise<void> {
   await page.goto("/login");
   await page.getByLabel("Correo", { exact: true }).fill(correo);
-  await page.getByLabel("Contraseña", { exact: true }).fill(CLAVE);
+  // La etiqueta lleva también el enlace «¿La olvidaste?»: se ubica el campo por su función.
+  await page.locator('input[autocomplete="current-password"]').fill(CLAVE);
   for (let intento = 0; intento < 6 && /\/login/.test(page.url()); intento += 1) {
     await page.getByRole("button", { name: "Iniciar sesión" }).click();
     await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 5_000 }).catch(() => undefined);
