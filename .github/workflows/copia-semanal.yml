@@ -85,7 +85,9 @@ jobs:
           import os, re, sys, textwrap
           t = os.environ["LLAVE_PUBLICA"]
           m = re.search(r"-----BEGIN PUBLIC KEY-----(.*?)-----END PUBLIC KEY-----", t, re.S)
-          if not m: sys.exit("La variable COPIAS_LLAVE_PUBLICA no tiene una llave pública (BEGIN/END PUBLIC KEY).")
+          if not m:
+              # La llave pública no es secreta: se muestra su forma para encontrar el problema.
+              sys.exit(f"La variable COPIAS_LLAVE_PUBLICA no tiene una llave pública completa: {len(t)} caracteres, {t.count(chr(10)) + 1} líneas; termina en «{t.strip()[-40:]}».")
           cuerpo = re.sub(r"\s+", "", m.group(1))
           open(sys.argv[1], "w").write("-----BEGIN PUBLIC KEY-----\n" + "\n".join(textwrap.wrap(cuerpo, 64)) + "\n-----END PUBLIC KEY-----\n")
           PY
