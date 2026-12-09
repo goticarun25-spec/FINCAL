@@ -32,11 +32,13 @@ self.addEventListener("fetch", (evento) => {
   if (pedido.mode === "navigate") {
     // Cualquier pantalla de la app es la misma página (la resuelve React Router). Se guarda como «/»:
     // Cloudflare redirige /index.html a /, y una respuesta redirigida no sirve para navegar.
-    evento.respondWith((async () => (await caches.match("/", { cacheName: CACHE })) ?? fetch(pedido))());
+    evento.respondWith((async () => (await caches.match("/", { cacheName: CACHE, ignoreVary: true })) ?? fetch(pedido))());
     return;
   }
   evento.respondWith((async () => {
-    const guardado = await caches.match(pedido, { cacheName: CACHE, ignoreSearch: true });
+    // ignoreVary: los scripts de módulo y las fuentes se piden con «Origin» y el servidor responde
+    // «Vary: Origin»; sin esto no coincidirían con lo guardado al instalar y fallarían sin red.
+    const guardado = await caches.match(pedido, { cacheName: CACHE, ignoreSearch: true, ignoreVary: true });
     if (guardado) return guardado;
     const respuesta = await fetch(pedido);
     if (respuesta.ok && respuesta.type === "basic") {
