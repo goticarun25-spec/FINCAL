@@ -40,8 +40,17 @@ jobs:
           else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         if: steps.check.outputs.ok == 'true'
+      # La CLI busca su última versión en GitHub; si GitHub limita esa consulta, se reintenta.
       - uses: supabase/setup-cli@v1
+        id: cli
+        continue-on-error: true
         if: steps.check.outputs.ok == 'true'
+        with:
+          version: latest
+      - if: steps.cli.outcome == 'failure'
+        run: sleep 90
+      - uses: supabase/setup-cli@v1
+        if: steps.cli.outcome == 'failure'
         with:
           version: latest
       - name: Exportar la base
