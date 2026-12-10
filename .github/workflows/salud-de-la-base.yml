@@ -1,0 +1,65 @@
+name: Salud de la base
+
+# Paso 10.9 (uso familiar). Cada 2 días (y a mano desde Actions):
+# 1. Mantiene activo el proyecto: el plan gratuito de Supabase pausa los proyectos con poca actividad
+#    en una semana, y en uso familiar puede pasar una semana sin que nadie abra la app.
+# 2. Revisa el tamaño de la base (el plan gratuito permite 500 MB) y el crecimiento de sync_ops.
+#    Si pasa de 400 MB, el flujo falla y GitHub te avisa por correo.
+# 3. Cuenta los reportes nuevos de «Reportar un problema».
+# El resumen queda en Actions → Salud de la base → la última ejecución.
+on:
+  schedule:
+    - cron: "41 13 */2 * *"
+  workflow_dispatch:
+  # También al cambiar este flujo, para probarlo desde la rama antes de fusionar.
+  push:
+    paths:
+      - ".github/workflows/salud-de-la-base.yml"
+
+jobs:
+  salud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+      LIMITE_MB: 400
+    steps:
+      - name: Comprobar que todo está configurado
+        id: check
+        run: |
+          if [ -z "$SUPABASE_PROJECT_ID" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
+            echo "::warning::Faltan los secretos de Supabase."; echo "ok=false" >> "$GITHUB_OUTPUT"
+          else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Revisar la base
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          CLAVE=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"],safe=""))')
+          echo "::add-mask::$CLAVE"
+          DB_URL="postgresql://postgres.${SUPABASE_PROJECT_ID}:${CLAVE}@aws-1-sa-east-1.pooler.supabase.com:5432/postgres"
+          echo "::add-mask::$DB_URL"
+          q() { psql "$DB_URL" -X -A -t -F' | ' -c "$1"; }
+          MB=$(q "select round(pg_database_size(current_database()) / 1048576.0)")
+          {
+            echo "## Salud de la base · $(TZ=America/Lima date '+%d/%m/%Y %H:%M') (Lima)"
+            echo
+            echo "| Dato | Valor |"
+            echo "| --- | --- |"
+            echo "| Tamaño de la base | ${MB} MB de 500 MB (aviso a los ${LIMITE_MB} MB) |"
+            echo "| Personas registradas | $(q "select count(*) from auth.users") |"
+            echo "| Activas en los últimos 7 días | $(q "select count(*) from auth.users where last_sign_in_at > now() - interval '7 days'") |"
+            echo "| Registros de sincronización (sync_ops) | $(q "select count(*) from public.sync_ops") |"
+            echo "| Reportes nuevos sin revisar | $(q "select count(*) from public.problem_reports where estado = 'nuevo'") |"
+            echo
+            echo "### Tablas más grandes"
+            echo
+            echo "| Tabla | Tamaño |"
+            echo "| --- | --- |"
+            q "select '| ' || relname || ' | ' || pg_size_pretty(pg_total_relation_size(relid)) || ' |' from pg_catalog.pg_statio_user_tables where schemaname = 'public' order by pg_total_relation_size(relid) desc limit 5"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+          NUEVOS=$(q "select count(*) from public.problem_reports where estado = 'nuevo'")
+          if [ "$NUEVOS" -gt 0 ]; then echo "::notice::Hay $NUEVOS reporte(s) nuevo(s) en «Reportar un problema» (docs/reportes.md)."; fi
+          if [ "$MB" -ge "$LIMITE_MB" ]; then
+            echo "::error::La base ocupa ${MB} MB: se acerca al límite de 500 MB del plan gratuito. Revisa docs/salud-de-la-base.md."; exit 1
+          fi
