@@ -79,7 +79,10 @@ jobs:
           # El esquema ya existe por las migraciones; se cargan los datos (sin detener por avisos de versión).
           psql "$LOCAL" -X -q -c "set session_replication_role = replica" -f "$COPIA/data.sql" > "$RUNNER_TEMP/restaurar.log" 2>&1 || true
           psql "$LOCAL" -X -A -t -F' ' -c "select 'auth.users', count(*) from auth.users union all select table_name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I', table_name), false, true, '')))[1]::text::bigint from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1" > "$RUNNER_TEMP/filas-restauradas.txt"
-          if diff "$COPIA/filas.txt" "$RUNNER_TEMP/filas-restauradas.txt"; then
+          # Solo se comparan las tablas de la copia: una rama con una migración nueva tiene tablas
+          # que la base en la nube todavía no tiene.
+          awk 'NR==FNR { copia[$1]; next } $1 in copia' "$COPIA/filas.txt" "$RUNNER_TEMP/filas-restauradas.txt" > "$RUNNER_TEMP/filas-comparadas.txt"
+          if diff "$COPIA/filas.txt" "$RUNNER_TEMP/filas-comparadas.txt"; then
             echo "✓ La copia se restauró completa: mismas filas en todas las tablas."
           else
             echo "::error::La copia restaurada no tiene las mismas filas. Errores al restaurar:"; grep -i error "$RUNNER_TEMP/restaurar.log" | head -20; exit 1
