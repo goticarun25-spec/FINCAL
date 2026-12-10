@@ -1,10 +1,37 @@
 name: CI
 
+# Para no gastar los minutos gratuitos de GitHub Actions (2000 al mes en repositorios privados):
+# corre en cada PR y al llegar a main, no en cada envío a una rama; un envío nuevo cancela la
+# revisión anterior del mismo PR; Android e iOS solo cuando cambia algo de la app nativa.
 on:
   push:
+    branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  cambios:
+    runs-on: ubuntu-latest
+    outputs:
+      nativo: ${{ steps.filtro.outputs.nativo }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filtro
+        with:
+          filters: |
+            nativo:
+              - "apps/app/android/**"
+              - "apps/app/ios/**"
+              - "apps/app/assets/**"
+              - "apps/app/capacitor.config.json"
+              - "apps/app/package.json"
+              - "package.json"
+              - ".github/workflows/ci.yml"
+
   engine:
     runs-on: ubuntu-latest
     steps:
@@ -159,6 +186,8 @@ jobs:
 
   # E35 · Paso 9.5: APK de prueba (sin firmar para tiendas) que se descarga desde GitHub Actions.
   android:
+    needs: cambios
+    if: needs.cambios.outputs.nativo == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -197,6 +226,8 @@ jobs:
   # E35 · Paso 9.5: proyecto de iOS listo para abrir en Xcode, con la app web ya copiada y los
   # complementos de Capacitor en su lugar. Se descarga desde Actions; no hace falta Node en la Mac.
   ios:
+    needs: cambios
+    if: needs.cambios.outputs.nativo == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
