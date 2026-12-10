@@ -1,4 +1,5 @@
 name: Salud de la base
+# Revisa la base de Supabase en la nube; no toca los datos.
 
 # Paso 10.9 (uso familiar). Cada 2 días (y a mano desde Actions):
 # 1. Mantiene activo el proyecto: el plan gratuito de Supabase pausa los proyectos con poca actividad
