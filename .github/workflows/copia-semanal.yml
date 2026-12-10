@@ -38,7 +38,7 @@ jobs:
           elif [ -z "$LLAVE_PUBLICA" ]; then
             echo "::warning::Falta la variable COPIAS_LLAVE_PUBLICA: no se hace ninguna copia sin cifrar."; echo "ok=false" >> "$GITHUB_OUTPUT"
           else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check.outputs.ok == 'true'
       # La CLI busca su última versión en GitHub; si GitHub limita esa consulta, se reintenta.
       - uses: supabase/setup-cli@v1

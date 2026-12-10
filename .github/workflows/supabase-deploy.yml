@@ -33,7 +33,7 @@ jobs:
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check.outputs.configured == 'true'
       # La CLI busca su última versión en GitHub; si GitHub limita esa consulta, se reintenta.
       - uses: supabase/setup-cli@v1
