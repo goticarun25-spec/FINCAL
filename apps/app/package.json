@@ -20,7 +20,7 @@
     "react-dom": "^19.0.0",
     "react-router": "^7.0.0",
     "@capacitor/core": "^8.0.0",
-    "@capacitor/app": "^8.0.0",
+    "@capacitor/app": "^9.0.2",
     "@capacitor/splash-screen": "^8.0.0",
     "@capacitor/status-bar": "^8.0.0",
     "@capacitor/browser": "^8.0.0",
