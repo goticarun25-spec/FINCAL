@@ -6,7 +6,8 @@ name: Salud de la base
 # 2. Revisa el tamaño de la base (el plan gratuito permite 500 MB) y el crecimiento de sync_ops.
 #    Si pasa de 400 MB, el flujo falla y GitHub te avisa por correo.
 # 3. Cuenta los reportes nuevos de «Reportar un problema».
-# El resumen queda en Actions → Salud de la base → la última ejecución.
+# El resumen queda en Actions → Salud de la base → la última ejecución. El repositorio es público:
+# el resumen solo muestra tamaños y cantidades, nunca datos de las personas.
 on:
   schedule:
     - cron: "41 13 */2 * *"
@@ -46,8 +47,6 @@ jobs:
             echo "| Dato | Valor |"
             echo "| --- | --- |"
             echo "| Tamaño de la base | ${MB} MB de 500 MB (aviso a los ${LIMITE_MB} MB) |"
-            echo "| Personas registradas | $(q "select count(*) from auth.users") |"
-            echo "| Activas en los últimos 7 días | $(q "select count(*) from auth.users where last_sign_in_at > now() - interval '7 days'") |"
             echo "| Registros de sincronización (sync_ops) | $(q "select count(*) from public.sync_ops") |"
             echo "| Reportes nuevos sin revisar | $(q "select count(*) from public.problem_reports where estado = 'nuevo'") |"
             echo
