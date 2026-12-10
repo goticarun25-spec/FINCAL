@@ -5,9 +5,20 @@ updates:
   - package-ecosystem: npm
     directory: "/"
     schedule: { interval: monthly }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 2
     groups:
       menores: { update-types: ["minor", "patch"] }
+    # Las versiones mayores (React Router 8, Capacitor 9, TypeScript 7…) cambian cómo funcionan las
+    # cosas: se actualizan a propósito en una fase, no automáticamente. Las de seguridad sí llegan.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule: { interval: monthly }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
