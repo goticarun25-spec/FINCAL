@@ -24,14 +24,14 @@ jobs:
         with:
           node-version: 22
       # La CLI busca su última versión en GitHub; si GitHub limita esa consulta, se reintenta.
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         id: cli
         continue-on-error: true
         with:
           version: latest
       - if: steps.cli.outcome == 'failure'
         run: sleep 90
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         if: steps.cli.outcome == 'failure'
         with:
           version: latest
