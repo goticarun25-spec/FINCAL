@@ -1,0 +1,13 @@
+# Paso 10.3 (E42): avisos semanales de dependencias con actualizaciones de seguridad. Cada
+# propuesta llega como PR y pasa por todas las pruebas antes de que Carlos decida fusionarla.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    groups:
+      menores: { update-types: ["minor", "patch"] }
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: monthly }

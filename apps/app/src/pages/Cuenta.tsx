@@ -377,28 +377,3 @@ export function SegundoFactor() {
   );
 }
 
-export function Legal({ tipo }: { tipo: "terminos" | "privacidad" }) {
-  return (
-    <PantallaCuenta>
-      <h1 className="m-0 text-2xl font-semibold">{tipo === "terminos" ? "Términos de uso" : "Política de privacidad"}</h1>
-      <Aviso tipo="info">Borrador para la etapa de prueba familiar. Antes de abrir FINCAL al público, un abogado revisará este texto (Ley N.º 29733 y su reglamento).</Aviso>
-      {tipo === "terminos" ? (
-        <ul className="m-0 flex flex-col gap-2 pl-5 text-sm text-soft">
-          <li>FINCAL te ayuda a planificar tu dinero con los datos que tú registras. No es un banco ni da asesoría financiera.</li>
-          <li>Las cifras son proyecciones según tus datos: revísalas antes de tomar decisiones.</li>
-          <li>Eres responsable de la información que ingresas y de proteger el acceso a tu cuenta.</li>
-          <li>Puedes exportar tus datos o eliminar tu cuenta cuando quieras desde Ajustes.</li>
-        </ul>
-      ) : (
-        <ul className="m-0 flex flex-col gap-2 pl-5 text-sm text-soft">
-          <li>Guardamos solo lo necesario para que FINCAL funcione: tu correo y los datos financieros que registras.</li>
-          <li>Nunca pedimos números de tarjeta, códigos de seguridad ni claves bancarias.</li>
-          <li>Tus datos se guardan en servidores de Supabase en São Paulo (Brasil) y en tus dispositivos. Cada persona solo puede ver sus propios datos.</li>
-          <li>No vendemos ni compartimos tus datos con terceros para publicidad.</li>
-          <li>Puedes descargar todos tus datos o eliminar tu cuenta y todo su contenido desde Ajustes.</li>
-        </ul>
-      )}
-      <Link to="/registro" className="text-sm text-info">Volver</Link>
-    </PantallaCuenta>
-  );
-}

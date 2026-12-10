@@ -1,4 +1,12 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src/**/*.ts", "test/**/*.ts", "../../scripts/**/*.ts", "../../supabase/tests/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "../../scripts/**/*.ts",
+    "../../supabase/tests/**/*.ts"
+  ],
+  "exclude": [
+    "../../scripts/carga.ts"
+  ]
 }

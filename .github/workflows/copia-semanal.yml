@@ -1,0 +1,120 @@
+name: Copia semanal de la base
+
+# E38 · Paso 10.1 (L5). Cada domingo a las 3 a. m. de Lima (y a mano desde Actions):
+# 1. Exporta la base de Supabase (roles, esquema y datos, incluidas las cuentas de acceso).
+# 2. Prueba que sirve: la restaura en un Supabase vacío dentro de esta máquina y compara cuántas
+#    filas tiene cada tabla con la base real.
+# 3. La cifra con la llave pública de Carlos (E39) y la guarda como archivo privado del
+#    repositorio, que GitHub borra a los 30 días. Sin la llave pública no se guarda nada.
+on:
+  schedule:
+    - cron: "17 8 * * 0"
+  workflow_dispatch:
+  # También al cambiar este flujo o la configuración de la base, para comprobar que la copia sigue
+  # funcionando (y probarla desde la rama antes de fusionar).
+  push:
+    paths:
+      - ".github/workflows/copia-semanal.yml"
+      - "supabase/config.toml"
+
+concurrency:
+  group: copia-semanal
+  cancel-in-progress: false
+
+jobs:
+  copia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+      LLAVE_PUBLICA: ${{ vars.COPIAS_LLAVE_PUBLICA }}
+    steps:
+      - name: Comprobar que todo está configurado
+        id: check
+        run: |
+          if [ -z "$SUPABASE_PROJECT_ID" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
+            echo "::warning::Faltan los secretos de Supabase: no se hizo la copia."; echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$LLAVE_PUBLICA" ]; then
+            echo "::warning::Falta la variable COPIAS_LLAVE_PUBLICA: no se hace ninguna copia sin cifrar."; echo "ok=false" >> "$GITHUB_OUTPUT"
+          else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ok == 'true'
+      # La CLI busca su última versión en GitHub; si GitHub limita esa consulta, se reintenta.
+      - uses: supabase/setup-cli@v1
+        id: cli
+        continue-on-error: true
+        if: steps.check.outputs.ok == 'true'
+        with:
+          version: latest
+      - if: steps.cli.outcome == 'failure'
+        run: sleep 90
+      - uses: supabase/setup-cli@v1
+        if: steps.cli.outcome == 'failure'
+        with:
+          version: latest
+      - name: Exportar la base
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          CLAVE=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"],safe=""))')
+          echo "::add-mask::$CLAVE"
+          DB_URL="postgresql://postgres.${SUPABASE_PROJECT_ID}:${CLAVE}@aws-1-sa-east-1.pooler.supabase.com:5432/postgres"
+          echo "::add-mask::$DB_URL"
+          echo "DB_URL=$DB_URL" >> "$GITHUB_ENV"
+          D="$RUNNER_TEMP/copia"; mkdir -p "$D"; echo "COPIA=$D" >> "$GITHUB_ENV"
+          supabase db dump --db-url "$DB_URL" -f "$D/roles.sql" --role-only
+          supabase db dump --db-url "$DB_URL" -f "$D/schema.sql"
+          supabase db dump --db-url "$DB_URL" -f "$D/data.sql" --data-only --use-copy
+          ls -la "$D" | awk '{print $5, $9}'
+      - name: Contar filas en la base real
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          psql "$DB_URL" -X -A -t -F' ' -c "select 'auth.users', count(*) from auth.users union all select table_name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I', table_name), false, true, '')))[1]::text::bigint from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1" > "$COPIA/filas.txt"
+          cat "$COPIA/filas.txt"
+      - name: Probar la copia restaurándola en un Supabase vacío
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          supabase start >/dev/null
+          LOCAL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          # El esquema ya existe por las migraciones; se cargan los datos (sin detener por avisos de versión).
+          psql "$LOCAL" -X -q -c "set session_replication_role = replica" -f "$COPIA/data.sql" > "$RUNNER_TEMP/restaurar.log" 2>&1 || true
+          psql "$LOCAL" -X -A -t -F' ' -c "select 'auth.users', count(*) from auth.users union all select table_name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I', table_name), false, true, '')))[1]::text::bigint from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1" > "$RUNNER_TEMP/filas-restauradas.txt"
+          # Solo se comparan las tablas de la copia: una rama con una migración nueva tiene tablas
+          # que la base en la nube todavía no tiene.
+          awk 'NR==FNR { copia[$1]; next } $1 in copia' "$COPIA/filas.txt" "$RUNNER_TEMP/filas-restauradas.txt" > "$RUNNER_TEMP/filas-comparadas.txt"
+          if diff "$COPIA/filas.txt" "$RUNNER_TEMP/filas-comparadas.txt"; then
+            echo "✓ La copia se restauró completa: mismas filas en todas las tablas."
+          else
+            echo "::error::La copia restaurada no tiene las mismas filas. Errores al restaurar:"; grep -i error "$RUNNER_TEMP/restaurar.log" | head -20; exit 1
+          fi
+          supabase stop --no-backup >/dev/null
+      - name: Cifrar con tu llave pública
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          # La variable puede llegar con los saltos de línea cambiados por espacios (al pegarla): se
+          # rearma el formato PEM y se comprueba que sea una llave pública RSA válida.
+          python3 - "$RUNNER_TEMP/publica.pem" <<'PY'
+          import os, re, sys, textwrap
+          t = os.environ["LLAVE_PUBLICA"]
+          m = re.search(r"-----BEGIN PUBLIC KEY-----(.*?)-----END PUBLIC KEY-----", t, re.S)
+          # También se acepta la llave en una sola línea (base64), más fácil de pegar.
+          cuerpo = re.sub(r"\s+", "", m.group(1) if m else t)
+          if len(cuerpo) < 300 or not re.fullmatch(r"[A-Za-z0-9+/=]+", cuerpo):
+              # La llave pública no es secreta: se muestra su forma para encontrar el problema.
+              sys.exit(f"La variable COPIAS_LLAVE_PUBLICA no tiene una llave pública completa: {len(t)} caracteres, {t.count(chr(10)) + 1} líneas; termina en «{t.strip()[-40:]}».")
+          open(sys.argv[1], "w").write("-----BEGIN PUBLIC KEY-----\n" + "\n".join(textwrap.wrap(cuerpo, 64)) + "\n-----END PUBLIC KEY-----\n")
+          PY
+          openssl pkey -pubin -in "$RUNNER_TEMP/publica.pem" -noout
+          echo "Huella de la llave pública usada: $(openssl pkey -pubin -in "$RUNNER_TEMP/publica.pem" -outform DER | openssl dgst -sha256 -r | cut -c1-16)"
+          FECHA=$(TZ=America/Lima date +%F); echo "FECHA=$FECHA" >> "$GITHUB_ENV"
+          tar -czf "$RUNNER_TEMP/copia.tar.gz" -C "$COPIA" .
+          rm -rf "$COPIA"
+          bash scripts/copia-cifrar.sh "$RUNNER_TEMP/copia.tar.gz" "$RUNNER_TEMP/publica.pem" "$RUNNER_TEMP/fincal-copia-$FECHA"
+          rm -f "$RUNNER_TEMP/copia.tar.gz"
+          cp scripts/abrir-copia.sh "$RUNNER_TEMP/fincal-copia-$FECHA/"
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.ok == 'true'
+        with:
+          name: fincal-copia-${{ env.FECHA }}
+          path: ${{ runner.temp }}/fincal-copia-${{ env.FECHA }}
+          retention-days: 30

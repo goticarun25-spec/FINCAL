@@ -1,3 +1,11 @@
+# E42 · Paso 10.3: encabezados de seguridad para toda la app (la CSP va como <meta> en index.html).
+# HTTPS obligatorio no hace falta declararlo: todo el dominio .dev ya lo exige en los navegadores.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
 # El service worker y el manifiesto se revisan siempre: así llega a tiempo el aviso de versión nueva.
 /sw.js
   Cache-Control: no-cache

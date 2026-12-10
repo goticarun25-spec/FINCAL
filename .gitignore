@@ -19,3 +19,5 @@ apps/app/ios/App/App/public/
 apps/app/ios/App/build/
 apps/app/ios/App/Pods/
 apps/app/ios/DerivedData/
+apps/app/dist-integral/
+playwright-report-integral/

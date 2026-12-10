@@ -1,0 +1,56 @@
+name: Pruebas de carga
+
+# E41 · Paso 10.4. Solo contra un Supabase local en esta máquina; nunca contra la nube. Corre a mano
+# (Actions → Pruebas de carga → Run workflow), al cambiar la sincronización o la base, y el primer
+# día de cada mes. El resultado queda en el resumen de la ejecución y como archivo.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 9 1 * *"
+  push:
+    paths:
+      - ".github/workflows/carga.yml"
+      - "scripts/carga.ts"
+      - "packages/data/src/sync.ts"
+      - "supabase/migrations/**"
+
+jobs:
+  carga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # La CLI busca su última versión en GitHub; si GitHub limita esa consulta, se reintenta.
+      - uses: supabase/setup-cli@v1
+        id: cli
+        continue-on-error: true
+        with:
+          version: latest
+      - if: steps.cli.outcome == 'failure'
+        run: sleep 90
+      - uses: supabase/setup-cli@v1
+        if: steps.cli.outcome == 'failure'
+        with:
+          version: latest
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+      - name: Levantar Supabase local
+        run: |
+          supabase start -x studio
+          supabase status -o env > "$RUNNER_TEMP/local.env"
+          g() { grep -E "^($1)=" "$RUNNER_TEMP/local.env" | head -1 | cut -d= -f2- | tr -d '"'; }
+          echo "SUPABASE_URL_LOCAL=$(g API_URL)" >> "$GITHUB_ENV"
+          echo "SUPABASE_ANON_LOCAL=$(g 'ANON_KEY|PUBLISHABLE_KEY')" >> "$GITHUB_ENV"
+          echo "SUPABASE_SERVICE_LOCAL=$(g 'SERVICE_ROLE_KEY|SECRET_KEY')" >> "$GITHUB_ENV"
+          echo "DB_URL_LOCAL=$(g DB_URL)" >> "$GITHUB_ENV"
+      - name: 10, 25 y 50 personas a la vez
+        run: node --experimental-strip-types scripts/carga.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: informe-carga
+          path: informe-carga.md
+          retention-days: 30
