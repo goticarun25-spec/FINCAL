@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Instalar dependencias de desarrollo
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Instalar dependencias
@@ -51,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Instalar dependencias
@@ -79,7 +79,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       # La CLI busca su última versión en GitHub; si GitHub limita esa consulta, se reintenta.
@@ -145,7 +145,7 @@ jobs:
       PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Migraciones, aislamiento entre usuarios y paridad de saldos con el motor
@@ -165,7 +165,7 @@ jobs:
       - name: ¿Ya existe el proyecto de Android?
         id: hay
         run: if [ -d apps/app/android ]; then echo "si=true" >> "$GITHUB_OUTPUT"; else echo "::notice::Aún no hay proyecto de Android."; fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.hay.outputs.si == 'true'
         with:
           node-version: 22
@@ -203,7 +203,7 @@ jobs:
       - name: ¿Ya existe el proyecto de iOS?
         id: hay
         run: if [ -d apps/app/ios ]; then echo "si=true" >> "$GITHUB_OUTPUT"; else echo "::notice::Aún no hay proyecto de iOS."; fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.hay.outputs.si == 'true'
         with:
           node-version: 22
