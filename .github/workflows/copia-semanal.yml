@@ -112,7 +112,7 @@ jobs:
           bash scripts/copia-cifrar.sh "$RUNNER_TEMP/copia.tar.gz" "$RUNNER_TEMP/publica.pem" "$RUNNER_TEMP/fincal-copia-$FECHA"
           rm -f "$RUNNER_TEMP/copia.tar.gz"
           cp scripts/abrir-copia.sh "$RUNNER_TEMP/fincal-copia-$FECHA/"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.check.outputs.ok == 'true'
         with:
           name: fincal-copia-${{ env.FECHA }}
